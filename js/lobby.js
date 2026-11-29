@@ -99,6 +99,41 @@ const WEEKLY = [
 for (const c of [...DAILY, ...WEEKLY]) S.prog[c.id] = 0;
 
 // ---------------------------------------------------------------------------
+// Sauvegarde du profil (Éclats, niveau, XP, objets, quêtes, stats) : avant, tout était perdu au rechargement.
+// Stocké dans localStorage ; le compte Tim-dev (tim-account.js) l'envoie en ligne et le retrouve sur tous les appareils.
+// ---------------------------------------------------------------------------
+const PROFILE_KEY = 'stormdrop-profile';
+function saveProfile() {
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({
+      v: 1, eclats: S.eclats, level: S.level, xp: S.xp, passOwned: S.passOwned, sens: S.sens, diff: S.diff, mode: S.mode, players: S.players,
+      owned: [...S.owned], loadout: S.loadout, claimed: [...S.claimed], giftDay: S.giftDay, career: S.career, prog: S.prog, doneCh: [...S.doneCh],
+    }));
+  } catch (e) {}
+}
+(function restoreProfile() {
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); } catch (e) {}
+  if (!p || p.v !== 1) return;
+  const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+  S.eclats = num(p.eclats, S.eclats); S.level = Math.max(1, num(p.level, S.level)); S.xp = Math.max(0, num(p.xp, S.xp));
+  S.passOwned = !!p.passOwned; S.sens = num(p.sens, S.sens);
+  if (typeof p.diff === 'string') S.diff = p.diff;
+  if (typeof p.mode === 'string') S.mode = p.mode;
+  if (p.players !== undefined) S.players = p.players;
+  if (Array.isArray(p.owned)) p.owned.forEach((k) => S.owned.add(k));
+  if (p.loadout && typeof p.loadout === 'object') Object.assign(S.loadout, p.loadout);
+  if (Array.isArray(p.claimed)) p.claimed.forEach((k) => S.claimed.add(k));
+  if (p.giftDay !== undefined) S.giftDay = p.giftDay;
+  if (p.career && typeof p.career === 'object') Object.assign(S.career, p.career);
+  if (p.prog && typeof p.prog === 'object') Object.assign(S.prog, p.prog);
+  if (Array.isArray(p.doneCh)) p.doneCh.forEach((k) => S.doneCh.add(k));
+})();
+setInterval(saveProfile, 2000);
+addEventListener('pagehide', saveProfile);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveProfile(); });
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 function itemOf(cat, id) { return CATS[cat] && CATS[cat].items[id]; }
