@@ -1,5 +1,5 @@
 // STORMDROP service worker: the game works offline once it has been opened one time.
-const VERSION = 'stormdrop-v94';
+const VERSION = 'stormdrop-v95';
 const CORE = [
   './',
   './game.html',
