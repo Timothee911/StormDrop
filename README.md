@@ -92,6 +92,25 @@ Refaite pour se rapprocher de la Grotte du Chapitre 2 Saison 2 :
   - passage nage, pataugeage, terre ferme ;
   - flocons et empreintes dans la neige.
 
+## Rendu et sensations de jeu
+
+- **Post-traitement** (un seul passage plein écran, réglable dans Réglages → « Effets visuels ») :
+  - **Lueur (bloom)** sur le soleil, les traçantes, les étincelles et les éclairs de bouche.
+  - **Rayons de soleil** quand le soleil est devant la caméra, coupés en grotte, sous l'eau et la nuit.
+  - **Étalonnage** : couleurs un peu plus vives, courbe en S douce, lumières chaudes et ombres froides.
+  - **Occlusion ambiante** bon marché dans les creux, vignettage discret.
+  - **Flou de vitesse** en sprint, glissade, chute libre, planeur et véhicule.
+  - **Aberration chromatique** brève quand on est touché ou à l'élimination.
+- **Caméra vivante** (Réglages → « Mouvements de caméra » : complets, réduits ou aucun) :
+  - léger ballant de course et inclinaison dans les virages et en glissade ;
+  - creux à l'atterrissage et secousse à l'arrivée du planeur ;
+  - champ de vision qui « pousse » à chaque tir ;
+  - petit roulis quand on est touché.
+- **Impacts** : étincelles incandescentes sur la pierre et les murs, copeaux sur les arbres, terre et poussière sur le sol, gerbe d'eau dans la mer.
+- **Douilles** éjectées qui rebondissent (rouges pour les fusils à pompe).
+- **Poussière** à la course, à la glissade et aux réceptions ; **arrêt sur image** de 70 ms à l'élimination d'un adversaire.
+- Nouveau test : `.github/scripts/qa-feel.cjs`.
+
 ## Agence, voitures et eau
 
 - **Sous-sol B1** : archives et local technique séparés, couloir vers le coffre, poteaux, conduites, éclairage, signalétique et garde-corps d'escalier. Les deux pièces, le scanner et la remontée au hall sont accessibles sans saut.

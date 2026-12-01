@@ -39,6 +39,25 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 - 30, 50 ou 100 joueurs, modes Solo, Duo, Escouade avec coéquipiers IA.
 - Lobby avec groupe, amis, boutique du jour, passe de combat, défis, casier, paramètres.
 
+## Rendu et sensations de jeu (v6)
+
+- **Post-traitement** (un seul passage plein écran, réglable dans Réglages → « Effets visuels ») :
+  - **Lueur (bloom)** sur le soleil, les traçantes, les étincelles et les éclairs de bouche.
+  - **Rayons de soleil** quand le soleil est devant la caméra, coupés en grotte, sous l'eau et la nuit.
+  - **Étalonnage** : couleurs un peu plus vives, courbe en S douce, lumières chaudes et ombres froides.
+  - **Occlusion ambiante** bon marché dans les creux, vignettage discret.
+  - **Flou de vitesse** en sprint, glissade, chute libre, planeur et véhicule.
+  - **Aberration chromatique** brève quand on est touché ou à l'élimination.
+- **Caméra vivante** (Réglages → « Mouvements de caméra » : complets, réduits ou aucun) :
+  - léger ballant de course et inclinaison dans les virages et en glissade ;
+  - creux à l'atterrissage et secousse à l'arrivée du planeur ;
+  - champ de vision qui « pousse » à chaque tir ;
+  - petit roulis quand on est touché.
+- **Impacts** : étincelles incandescentes sur la pierre et les murs, copeaux sur les arbres, terre et poussière sur le sol, gerbe d'eau dans la mer.
+- **Douilles** éjectées qui rebondissent (rouges pour les fusils à pompe).
+- **Poussière** à la course, à la glissade et aux réceptions ; **arrêt sur image** de 70 ms à l'élimination d'un adversaire.
+- Nouveau test : `.github/scripts/qa-feel.cjs`.
+
 ## Nouveautés v5 — Fidélité Chapitre 2 Saison 2
 
 - **L'Agence** : bâtiment central inspiré de celui de la Saison 2 du Chapitre 2, silhouette en gradins avec ailes est/ouest, statue d'Atlas chromée devant le portique et hélipad sur pilotis au nord-est. Intérieur en marbre clair, colonnes gris perle, bannières GHOST bleues, atrium ouvert avec statue dorée de Midas dans un bassin lumineux et garde-corps solides jusqu'au toit. Escaliers ouverts en volées alternées, salles de réunion, deux coffres par étage et coffre-fort au sous-sol. Façade sans enseigne, parvis avec stationnement de service, voiture GHOST, jardinières et projecteurs adaptés au cycle jour/nuit.

@@ -83,7 +83,7 @@ const MR = Math.random;
 // =====================================================================
 const canvas = document.getElementById('game');
 // the outline pass resolves its own anti-aliased target, so canvas MSAA would be wasted work
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !SET.outline, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 const LOWQ = /lowq/.test(location.search) || SET.quality === 'basse';
 const HIGHQ = SET.quality === 'haute' && !LOWQ;
 function applyPixelRatio() { renderer.setPixelRatio(LOWQ ? Math.min(window.devicePixelRatio, 0.75) : HIGHQ ? Math.min(window.devicePixelRatio, 2.5) : Math.min(window.devicePixelRatio, 1.6)); }
@@ -101,7 +101,7 @@ scene.fog = new THREE.Fog(0x16608e, 1e8, 2e8); // brouillard « invisible » au-
 const camera = new THREE.PerspectiveCamera(SET.fov, window.innerWidth / window.innerHeight, 0.1, 30000); // portée très longue : la mer et les décors lointains vont jusqu'à l'horizon
 // cartoon outlines (post-process, one extra full-screen pass)
 function syncLin() { const l = outline.linear ? 1 : 0; if (skyMat) skyMat.uniforms.lin.value = l; if (storm.mesh) storm.mesh.material.uniforms.lin.value = l; }
-const outline = createOutline(renderer, { enabled: !!SET.outline, width: SET.outlineW || 1, fadeNear: 70 * SET.viewDist, fadeFar: 260 * SET.viewDist, samples: LOWQ ? 0 : HIGHQ ? 4 : 2, canvasAA: !SET.outline });
+const outline = createOutline(renderer, { enabled: !!SET.outline, width: SET.outlineW || 1, fadeNear: 70 * SET.viewDist, fadeFar: 260 * SET.viewDist, samples: LOWQ ? 0 : HIGHQ ? 4 : 2, canvasAA: false });
 scene.add(camera);
 
 window.addEventListener('resize', () => {
@@ -2542,9 +2542,9 @@ const parts = []; for (let i = 0; i < PCOUNT; i++) { parts.push({ life: 0, p: ne
 pIM.setColorAt(0, new THREE.Color()); scene.add(pIM);
 let pNext = 0;
 const _c = new THREE.Color();
-function burst(p, color, n = 8, speed = 4, size = 0.12, grav = 1, life = 0.6) {
+function burst(p, color, n = 8, speed = 4, size = 0.12, grav = 1, life = 0.6, glow = 1) {
   for (let i = 0; i < n; i++) {
-    const q = parts[pNext]; pIM.setColorAt(pNext, _c.set(color)); pNext = (pNext + 1) % PCOUNT;
+    const q = parts[pNext]; pIM.setColorAt(pNext, _c.set(color).multiplyScalar(glow)); pNext = (pNext + 1) % PCOUNT;
     q.life = q.max = life * (0.6 + MR() * 0.6); q.p.copy(p); q.v.set((MR() - 0.5) * speed, MR() * speed * 0.9, (MR() - 0.5) * speed); q.s = size * (0.6 + MR() * 0.8); q.g = grav;
   }
   pIM.instanceColor.needsUpdate = true;
@@ -2570,10 +2570,10 @@ function tracer(a, b, color = 0xfff1a8) {
   const t = tracers[tNext]; tNext = (tNext + 1) % tracers.length;
   const len = a.distanceTo(b); if (len < 0.5) return;
   t.m.position.copy(a).lerp(b, 0.5); t.m.lookAt(b); t.m.scale.set(0.05, 0.05, len);
-  t.m.material.color.set(color); t.m.material.opacity = 0.95; t.m.visible = true; t.life = 0.12;
+  t.m.material.color.set(color).multiplyScalar(2.4); t.m.material.opacity = 0.95; t.m.visible = true; t.life = 0.12;
 }
 const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
-flash.visible = false; scene.add(flash);
+flash.material.color.multiplyScalar(2.8); flash.visible = false; scene.add(flash);
 const flashLight = new THREE.PointLight(0xffc870, 0, 10); scene.add(flashLight);
 let flashT = 0;
 
@@ -3843,6 +3843,7 @@ function fire(ch, origin, dir, ads) {
     if (!hit) continue;
     // explosion (Arc Ka-Boom) : dégâts de zone au point d'impact
     if (W.aoe) { explodeAt(hit.point, W.aoeDmg, W.aoe, ch, W.name); anyHit = true; continue; }
+    if (hit.type !== 'char' && (ch.isPlayer || hit.point.distanceToSquared(player.pos) < 10000)) bulletImpact(hit.point, _dir, hit.type);
     if (hit.type === 'char') {
       const t = hit.char;
       let dmg = W.dmg * RAR[it.rarity].mult * falloff(W, hit.distance) * (hit.head ? (W.head || 2) : 1);
@@ -3868,10 +3869,115 @@ function fire(ch, origin, dir, ads) {
   if (ch.isPlayer || ch.pos.distanceToSquared(player.pos) < 6400) { flash.position.copy(muzzle); flash.visible = true; flash.rotation.set(MR() * 3, MR() * 3, 0); flashT = 0.07; flash.scale.setScalar(0.9 + MR() * 0.9); flashLight.position.copy(muzzle); flashLight.intensity = 10; burst(muzzle, 0xaaaaaa, 4, 1.2, 0.09, 0.15, 0.55); burst(muzzle, 0xffc84a, 3, 3, 0.05, 1, 0.45); }
   if (ch.isPlayer) { const k = RR.recoil * (ads ? 0.7 : 1) * (ch.crouch ? 0.75 : 1); recoil += W.kick * k; recoilX += (MR() - 0.5) * 2 * W.kickX * k; }
   ch.shotKick = 1;
+  if (ch.isPlayer) { FEEL.kickFov = Math.min(3, FEEL.kickFov + (ads ? 0.35 : 0.9) * Math.min(1.6, W.kick * 18 + 0.5)); if (W.pellets > 1) FEEL.kickFov = Math.min(3.5, FEEL.kickFov + 1); ejectCasing(muzzle, W); }
   if (it.mag <= 0) startReload(ch);
   return true;
 }
 let recoil = 0, recoilX = 0;
+// =====================================================================
+// Sensations de jeu : caméra vivante, impacts, douilles, flou de vitesse, lueur, rayons de soleil
+// =====================================================================
+const FEEL = { kickFov: 0, landDip: 0, bobT: 0, bob: 0, roll: 0, hurtRoll: 0, hitStop: 0, killPulse: 0, blur: 0, prevHurt: 0, slideDust: 0, sunVis: 0, camK: 1 };
+const FX_CAM = () => (SET.camFx === undefined ? 1 : SET.camFx);
+// éclats d'impact des balles : matière différente = effet différent (terre, pierre/béton, bois, métal, eau)
+function bulletImpact(pt, dir, type) {
+  const wet = type === 'terrain' && pt.y < waveAt(pt.x, pt.z) + 0.15 && terrainH(pt.x, pt.z) < -0.2;
+  if (wet) { burst(pt, 0xbfeaff, 10, 4.5, 0.12, 0.8, 0.5); burst(pt, 0xffffff, 4, 2.5, 0.2, -0.1, 0.45); return; }
+  if (type === 'terrain') { burst(pt, 0x8a6a42, 5, 4, 0.1, 1, 0.45); burst(pt, 0xcdb88a, 3, 1.3, 0.3, -0.12, 0.7); return; }
+  if (type === 'tree') { burst(pt, 0xb8864e, 6, 4.5, 0.1, 1, 0.5); burst(pt, 0x6fbf4a, 2, 3, 0.14, 0.8, 0.6); return; }
+  if (type === 'rock' || type === 'struct') { burst(pt, 0xffd48a, 7, 7, 0.07, 0.9, 0.35, 3.2); burst(pt, 0xb8b2a6, 3, 1.5, 0.3, -0.15, 0.6); return; }
+  burst(pt, 0xffe2a8, 8, 7, 0.07, 0.9, 0.35, 3.2); burst(pt, 0xdddddd, 2, 1.2, 0.22, -0.1, 0.5);
+}
+// douilles éjectées (instances réutilisées) : rebondissent sur le sol puis s'effacent
+const CASE_N = 28;
+const caseIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.03, 0.09), new THREE.MeshBasicMaterial({ color: 0xffffff }), CASE_N);
+caseIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); caseIM.frustumCulled = false; caseIM.setColorAt(0, new THREE.Color()); scene.add(caseIM);
+const cases = []; for (let i = 0; i < CASE_N; i++) { cases.push({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), s: 1 }); caseIM.setMatrixAt(i, ZERO_M); }
+let caseNext = 0;
+function ejectCasing(muzzle, W) {
+  if (!W || W.aoe || W.noCase) return;
+  const c = cases[caseNext]; caseIM.setColorAt(caseNext, _c.set(W.pellets > 1 ? 0xd2392a : 0xe6b34a)); caseNext = (caseNext + 1) % CASE_N; caseIM.instanceColor.needsUpdate = true;
+  const rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+  c.life = 1.7; c.s = W.pellets > 1 ? 1.5 : 1; c.p.copy(muzzle).addScaledVector(_v1.set(rx, 0, rz), -0.15); c.p.y -= 0.12;
+  c.v.set(rx * (2 + MR() * 1.4) + (MR() - 0.5), 2.6 + MR() * 1.6, rz * (2 + MR() * 1.4) + (MR() - 0.5)); c.r.set(MR() * 18, MR() * 18, MR() * 18);
+}
+function updateCasings(dt) {
+  for (let i = 0; i < CASE_N; i++) {
+    const c = cases[i]; if (c.life <= 0) continue;
+    c.life -= dt; if (c.life <= 0) { caseIM.setMatrixAt(i, ZERO_M); continue; }
+    c.v.y -= 18 * dt; c.p.addScaledVector(c.v, dt);
+    const gy = terrainH(c.p.x, c.p.z) + 0.02;
+    if (c.p.y < gy) { c.p.y = gy; if (c.v.y < -1) { c.v.y *= -0.35; c.v.x *= 0.55; c.v.z *= 0.55; c.r.multiplyScalar(0.5); } else { c.v.set(0, 0, 0); c.r.set(0, 0, 0); } }
+    dummy.position.copy(c.p); dummy.rotation.x += c.r.x * dt; dummy.rotation.y += c.r.y * dt; dummy.rotation.z += c.r.z * dt;
+    const k = c.s * Math.min(1, c.life * 3.5); dummy.scale.set(k, k, k); dummy.updateMatrix(); caseIM.setMatrixAt(i, dummy.matrix);
+  }
+  caseIM.instanceMatrix.needsUpdate = true;
+}
+const _sunP = new THREE.Vector3();
+// pilote le post-traitement et les petits effets d'ambiance du joueur, une fois par image (après la caméra)
+function updateFeel(dt) {
+  const F = outline.fx, on = SET.fx !== 0;
+  const alive = player && player.alive && state === 'playing';
+  FEEL.kickFov = Math.max(0, FEEL.kickFov - dt * (2 + FEEL.kickFov * 7));
+  FEEL.landDip = Math.max(0, FEEL.landDip - dt * 1.6);
+  FEEL.killPulse = Math.max(0, FEEL.killPulse - dt * 4);
+  FEEL.hurtRoll *= Math.max(0, 1 - dt * 5);
+  if (hurtFlash > FEEL.prevHurt + 0.15) FEEL.hurtRoll = (MR() < 0.5 ? -1 : 1) * 0.035;
+  FEEL.prevHurt = hurtFlash;
+  // intensités de base
+  F.bloom = on && !LOWQ ? 0.3 + nightF * 0.14 : 0; F.thr = 1.0 - nightF * 0.28;
+  F.grade = on ? 1 : 0; F.ao = on && !LOWQ ? 1 : 0;
+  const lowHp = alive && player.hp < 35 ? (35 - player.hp) / 35 : 0;
+  F.vignette = on ? 0.2 + lowHp * 0.32 + (scopeOn ? 0.6 : 0) : 0;
+  // flou de vitesse
+  let bt = 0;
+  if (alive && on) {
+    if (player.mode === 'fall') bt = Math.min(0.5, Math.max(0, -player.vel.y - 12) / 90);
+    else if (player.mode === 'glide') bt = 0.14 + Math.min(0.12, Math.abs(player.vel.z) * 0.002);
+    else if (player.mode === 'drive' && player.vehicle) bt = Math.min(0.4, Math.abs(player.vehicle.speed) / 70);
+    else if (player.mode === 'ground' && !scopeOn && !player.ads) bt = player.slideT > 0 ? 0.3 : player.sprint && player.grounded && Math.hypot(player.vel.x, player.vel.z) > 6 ? 0.16 : 0;
+  }
+  if (camUnderwater) bt = 0;
+  FEEL.blur = lerp(FEEL.blur, bt, Math.min(1, dt * (bt > FEEL.blur ? 4 : 7)));
+  F.blur = FEEL.blur;
+  // aberration chromatique et flash de dégâts
+  F.ca = on ? hurtFlash * 0.03 + FEEL.killPulse * 0.007 + (camUnderwater ? 0.002 : 0) : 0;
+  F.flash = on ? hurtFlash * 0.2 : 0;
+  // rayons de soleil : seulement quand le soleil est devant la caméra et que le joueur est à l'air libre
+  camera.updateMatrixWorld();
+  const sd = skyMat.uniforms.sunDir.value;
+  _sunP.copy(camera.position).addScaledVector(sd, 500).project(camera);
+  const fwd = _v2.set(0, 0, -1).applyQuaternion(camera.quaternion).dot(sd);
+  const covered = alive && player.mode !== 'bus' && (inGrotto(player.pos.x, player.pos.z) || player.pos.y < AGENCY_BASE.camCeil + 2 && inAgencyBasement(player.pos.x, player.pos.z));
+  const tv = on && !LOWQ && !camUnderwater && !covered && fwd > 0.05 && sd.y > 0.03 ? smoothstepJS(0.03, 0.3, sd.y) * Math.min(1, fwd * 2.2) * (1 - nightF) : 0;
+  FEEL.sunVis = lerp(FEEL.sunVis, tv, Math.min(1, dt * 5));
+  F.sunX = _sunP.x * 0.5 + 0.5; F.sunY = _sunP.y * 0.5 + 0.5; F.sunVis = FEEL.sunVis;
+  outline.uniforms.sunCol.value.setRGB(1.0, 0.82 + sd.y * 0.1, 0.55 + sd.y * 0.3);
+  // poussière de glissade
+  if (alive && player.mode === 'ground' && player.slideT > 0 && player.grounded) {
+    FEEL.slideDust -= dt; if (FEEL.slideDust <= 0) { FEEL.slideDust = 0.045; burst(_v1.set(player.pos.x, player.pos.y + 0.08, player.pos.z), stepSound(player) === 'step_snow' ? 0xf4f8ff : 0xd8c8a0, 3, 2.2, 0.16, -0.05, 0.55); }
+  }
+  updateCasings(dt);
+}
+// application à la caméra (après lookAt) : ballant de course, inclinaison dans les virages, creux à l'atterrissage
+function applyCamFeel(dt) {
+  const k = FX_CAM();
+  if (!player.alive || state !== 'playing' || scopeOn || k <= 0) { FEEL.roll *= Math.max(0, 1 - dt * 8); return; }
+  const hs = Math.hypot(player.vel.x, player.vel.z);
+  const run = player.mode === 'ground' && player.grounded && !player.inWater ? Math.min(1.2, hs / 8) : 0;
+  FEEL.bobT += dt * (3 + hs * 0.95) * (run > 0 ? 1 : 0.3); FEEL.bob = lerp(FEEL.bob, run, Math.min(1, dt * 8));
+  const bobY = Math.sin(FEEL.bobT * 2) * 0.03 * FEEL.bob, bobR = Math.cos(FEEL.bobT) * 0.004 * FEEL.bob;
+  // inclinaison : on penche vers l'intérieur du virage et sur le côté quand on se déplace latéralement
+  let tgt = 0;
+  if (player.mode === 'ground' || player.mode === 'glide' || player.mode === 'fall') {
+    const rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+    const lat = (player.vel.x * rx + player.vel.z * rz) / (player.mode === 'ground' ? 9 : 30);
+    tgt = -Math.max(-1, Math.min(1, lat)) * (player.mode === 'ground' ? 0.028 : 0.07) + (player.slideT > 0 ? 0.03 : 0);
+  }
+  FEEL.roll = lerp(FEEL.roll, tgt, Math.min(1, dt * 6));
+  camera.position.y += (bobY - FEEL.landDip) * k;
+  camera.rotateZ((FEEL.roll + bobR + FEEL.hurtRoll) * k);
+}
 function melee(ch, origin, dir) {
   ch.cool = 1 / WEAPONS.pickaxe.rate; ch.swing = 1;
   const hit = castRay(origin, dir, ch.isPlayer ? camDistNow + 3.2 : 2.8, ch);
@@ -4081,7 +4187,7 @@ function addKillFeed(a, t, w) {
 let hmT = 0;
 function showHitmarker(head, kill, shield) {
   const h = document.getElementById('hitmarker'); h.className = head ? 'head' : shield ? 'shield' : ''; if (kill) h.className += ' kill';
-  h.style.opacity = 1; hmT = 0.15; sfx(head ? 'head' : shield ? 'shieldhit' : 'hit', 0.6); if (shield && head) sfx('shieldhit', 0.4);
+  h.style.opacity = 1; hmT = 0.15; if (kill) { FEEL.hitStop = 0.07; FEEL.killPulse = 1; } else if (head) FEEL.killPulse = Math.max(FEEL.killPulse, 0.4); sfx(head ? 'head' : shield ? 'shieldhit' : 'hit', 0.6); if (shield && head) sfx('shieldhit', 0.4);
 }
 
 // =====================================================================
@@ -7613,7 +7719,7 @@ function updatePlayer(dt) {
   if (p.mode === 'drive') { driveVehicle(p, dt); return; }
   if (p.mode === 'fall' || p.mode === 'glide') {
     airControl(p, wish, dt); physics(p, dt);
-    if (p.grounded) { p.mode = 'ground'; p.manualFall = false; p.parts.glider.visible = false; p.landT = 0.5; p.cool = Math.max(p.cool, 0.3); p.vel.y = 0; sfx('land', 0.6); if (stepSound(p) === 'step_snow') { burst(_v1.set(p.pos.x, p.pos.y + 0.1, p.pos.z), 0xf4f8ff, 18, 4.2, 0.16, 0.5, 0.8); addFootprint(p); addFootprint(p); } const poi = inPOI(p.pos.x, p.pos.z, 10); showCenter(poi ? poi.name.toUpperCase() : '', 'Fouille les maisons et les coffres', 2.2); }
+    if (p.grounded) { p.mode = 'ground'; p.manualFall = false; p.parts.glider.visible = false; p.landT = 0.5; p.cool = Math.max(p.cool, 0.3); p.vel.y = 0; sfx('land', 0.6); FEEL.landDip = 0.35; FEEL.kickFov = 0; shake = Math.max(shake, 0.3); if (stepSound(p) === 'step_snow') { burst(_v1.set(p.pos.x, p.pos.y + 0.1, p.pos.z), 0xf4f8ff, 18, 4.2, 0.16, 0.5, 0.8); addFootprint(p); addFootprint(p); } const poi = inPOI(p.pos.x, p.pos.z, 10); showCenter(poi ? poi.name.toUpperCase() : '', 'Fouille les maisons et les coffres', 2.2); }
     return;
   }
   if (p.downed) { // à terre : on rampe, rien d'autre
@@ -7666,6 +7772,7 @@ function updatePlayer(dt) {
   // dans l'eau : poussée d'Archimède amortie, houle, plongée (voir applyGravity)
   applyGravity(p, dt);
   physics(p, dt);
+  if (p.landV > 5 && p.mode === 'ground') { FEEL.landDip = Math.max(FEEL.landDip, Math.min(0.42, p.landV * 0.024)); if (p.landV > 9) { const sn = stepSound(p) === 'step_snow'; burst(_v1.set(p.pos.x, p.pos.y + 0.1, p.pos.z), sn ? 0xf4f8ff : 0xd8c8a0, Math.min(14, 4 + p.landV * 0.5), 2.5 + p.landV * 0.15, 0.2, -0.05, 0.6); } }
   if (p.landV > 26 && !p.noFall && !grottoPad(p)) { const d = (p.landV - 26) * 6; damageChar(p, d, null, false, 'chute'); }
   if (p.grounded) p.noFall = false;
   autoPickups(p);
@@ -7759,7 +7866,7 @@ function updateChar(ch, dt) {
   ch.refreshHeld();
   if (ch.mode === 'ground' && ch.grounded && !ch.inWater) {
     const hs = Math.hypot(ch.vel.x, ch.vel.z);
-    if (hs > 3) { ch.stepT = (ch.stepT || 0) - dt * hs / 7; if (ch.stepT <= 0) { ch.stepT = 0.36; const ss = stepSound(ch); if (ch.isPlayer) sfx(ss, 0.16); else if (player && ch.camD2 < 900) sfxAt(ss, ch.pos, 0.6); if (ss === 'step_snow') snowStep(ch, hs); } }
+    if (hs > 3) { ch.stepT = (ch.stepT || 0) - dt * hs / 7; if (ch.stepT <= 0) { ch.stepT = 0.36; const ss = stepSound(ch); if (ch.isPlayer) sfx(ss, 0.16); else if (player && ch.camD2 < 900) sfxAt(ss, ch.pos, 0.6); if (ss === 'step_snow') snowStep(ch, hs); else if (hs > 7 && ch.grounded && !ch.gcol && !ch.wadeD && (ch.isPlayer || ch.camD2 < 1600)) burst(_v1.set(ch.pos.x, ch.pos.y + 0.06, ch.pos.z), 0xd8cfae, 2, 1.4, 0.14, -0.05, 0.5); } }
   } else if (ch.mode === 'ground' && ch.inWater) {
     waterFX(ch, dt);
   }
@@ -8290,7 +8397,7 @@ function updateCamera(dt) {
   camDistNow = lerp(camDistNow, dist, Math.min(1, dt * 10));
   shoulderNow = lerp(shoulderNow, sh, Math.min(1, dt * 10));
   fovNow = lerp(fovNow, fov, Math.min(1, dt * (scopeOn ? 20 : 10)));
-  if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
+  { const fv = fovNow + (player.alive ? FEEL.kickFov * FX_CAM() : 0); if (Math.abs(camera.fov - fv) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); } }
   const pitch = camPitch + recoil, yawR = camYaw + recoilX;
   const d = _v2.set(-Math.sin(yawR) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yawR) * Math.cos(pitch));
   const rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
@@ -8352,8 +8459,9 @@ function updateCamera(dt) {
   if (player.alive && player.diving) { const ws = waveAt(camera.position.x, camera.position.z) - 0.45; if (camera.position.y > ws) camera.position.y = ws; }
   camTarget.copy(camera.position).add(d);
   camera.lookAt(camTarget);
+  applyCamFeel(dt);
   if (player.alive) player.mesh.visible = !scopeOn && player.mode !== 'bus' && player.mode !== 'drive';
-  if (shake > 0) { shake = Math.max(0, shake - dt * 3); camera.position.x += (MR() - 0.5) * shake * 0.3; camera.position.y += (MR() - 0.5) * shake * 0.3; }
+  if (shake > 0) { shake = Math.max(0, shake - dt * 3); const sk = shake * FX_CAM(); camera.position.x += (MR() - 0.5) * sk * 0.3; camera.position.y += (MR() - 0.5) * sk * 0.3; }
   // teinte sous-marine : la caméra passe sous la surface (mer ou eau de la Grotte)
   const uw = camera.position.y < waveAt(camera.position.x, camera.position.z) - 0.08 && (terrainH(camera.position.x, camera.position.z) < -0.35 || inGrotto(camera.position.x, camera.position.z));
   if (uw !== camUnderwater) camUnderwater = uw;
@@ -9690,6 +9798,7 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   // ralenti du top 1 : 1,4 s sur l'horloge réelle, le monde tourne au ralenti
   let sdt = dt;
+  if (FEEL.hitStop > 0) { FEEL.hitStop -= dt; sdt = dt * 0.12; }
   if (top1Pending) {
     if (performance.now() >= top1Until) { top1Pending = false; startVictory(); }
     else sdt = dt * 0.22;
@@ -9707,6 +9816,7 @@ function frame() {
     const lp = player.alive ? player.pos : camera.position;
     sunLight.position.copy(lp).add(SUN_OFF); sunLight.target.position.copy(lp);
   } else { sunLight.position.copy(SUN_OFF).multiplyScalar(1.5); sunLight.target.position.set(0, 0, 0); }
+  updateFeel(dt);
   syncLin(); outline.render(scene, camera);
   updateConfetti(dt);
   fpsAcc += dt; fpsN++;
@@ -9732,6 +9842,8 @@ window.__game = { structs, rebuildHouse, towers, outline,
   ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
   PHASES, stormDamageFor, get playerTotal() { return PLAYER_TOTAL; }, propCols, binds: BIND, settings: SET, get busEnded() { return bus.ended; }, matGain, matFlights: () => matFlights.length, pickTrailPool, goDown, reviveChar, canGoDown, ping, pingAhead, get marker() { return marker; },
   // capture libre (QA visuelle) : rendu depuis un point de vue arbitraire
+  FEEL, SET, bulletImpact, updateFeel,
+  snapPost: (x, y, z, lx, ly, lz) => { const p0 = camera.position.clone(), q0 = camera.quaternion.clone(); camera.position.set(x, y, z); camera.lookAt(lx, ly, lz); camera.updateMatrixWorld(); updateFeel(0.016); syncLin(); outline.render(scene, camera); const u = renderer.domElement.toDataURL('image/png'); camera.position.copy(p0); camera.quaternion.copy(q0); return u; },
   snap: (x, y, z, lx, ly, lz) => { const p0 = camera.position.clone(), q0 = camera.quaternion.clone(); camera.position.set(x, y, z); camera.lookAt(lx, ly, lz); camera.updateMatrixWorld(); renderer.render(scene, camera); const u = renderer.domElement.toDataURL('image/png'); camera.position.copy(p0); camera.quaternion.copy(q0); return u; } };
 // storm est aussi exposé directement : window.__game.storm
 

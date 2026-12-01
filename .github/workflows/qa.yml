@@ -228,6 +228,7 @@ jobs:
           node .github/scripts/qa-poi-coherence.cjs
           node .github/scripts/qa-vehicles-water-patrols.cjs
           node .github/scripts/qa-water-snow.cjs
+          node .github/scripts/qa-feel.cjs
           node .github/scripts/qa-mobile.cjs
 
       - name: Rapport de cohérence
