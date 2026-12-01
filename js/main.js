@@ -61,7 +61,14 @@ const BOT_NAMES_X = ['Zorro', 'Crêpe', 'Pistache', 'Nuage', 'Biscotte', 'Flan',
 const BOT_NAMES = ['Zéphyr', 'LaCrevette', 'Bastien_77', 'Croissant2Feu', 'NinjaDuDimanche', 'Mamie_Sniper', 'Kévin_TTV', 'Baguette', 'Raclette', 'ToxicTom', 'Luna', 'PixelPaul', 'Gégé', 'Sniperella', 'Choucroute', 'Mistral', 'Tartiflette', 'Chouquette', 'Le_Boss', 'Yasmine', 'Brioche', 'Hugo_Build', 'Noa', 'Flambeur', 'Cassoulet', 'Sardine', 'Léon', 'Ratatouille', 'Inès_GG', 'Patate', 'Moustache'];
 
 let LOAD = { ...DEFAULT_LOADOUT, name: 'Joueur' };
-try { const h = decodeURIComponent(location.hash.slice(1)); if (h) Object.assign(LOAD, JSON.parse(h)); } catch (e) {}
+// Réglages de la partie passés par le lobby dans l'adresse. Sécurité : seulement si on est bien lancé par NOTRE lobby
+// (cadre du même site), et tout texte est nettoyé (pas de < > " ' ` &), pour qu'un lien piégé ne puisse pas injecter de code.
+const sameSiteParent = (() => { try { return window.parent !== window && window.parent.location.origin === location.origin; } catch (e) { return false; } })();
+const cleanLoad = (v, depth = 0) => depth > 4 ? null : typeof v === 'string' ? v.replace(/[<>"'`&]/g, '').slice(0, 200)
+  : Array.isArray(v) ? v.slice(0, 50).map((x) => cleanLoad(x, depth + 1))
+  : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).slice(0, 80).filter(([k]) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype').map(([k, x]) => [k, cleanLoad(x, depth + 1)]))
+  : (typeof v === 'number' && !Number.isFinite(v)) ? 0 : v;
+try { const h = sameSiteParent ? decodeURIComponent(location.hash.slice(1)) : ''; if (h) Object.assign(LOAD, cleanLoad(JSON.parse(h))); } catch (e) {}
 const SET = loadSettings();
 if (LOAD.settings) { const b = { ...SET.binds, ...(LOAD.settings.binds || {}) }; Object.assign(SET, LOAD.settings); SET.binds = b; }
 const BIND = SET.binds;
@@ -3809,7 +3816,7 @@ document.getElementById('victoryQuit').onclick = () => endGame(true);
 function sendResult(action) {
   finalizeXP();
   const res = { type: 'stormdrop-result', action, won: wonMatch, placement: wonMatch ? 1 : (placement || chars.filter((c) => c.alive && !c.hench).length), kills: player ? player.kills : 0, time: Math.round(gameT), xp: Math.round(matchXP), xpLog, stats };
-  if (IN_FRAME) window.parent.postMessage(res, '*');
+  if (IN_FRAME) window.parent.postMessage(res, location.origin);
   else if (action === 'replay') location.reload(); else location.href = 'index.html';
 }
 function finalizeXP() {

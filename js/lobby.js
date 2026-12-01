@@ -947,9 +947,24 @@ function launchMatch() {
 let lockMod = null;
 import('./lock.js').then((m) => { lockMod = m; }).catch(() => {});
 
+// Résultat de partie envoyé par la fenêtre du match. Sécurité : on n'accepte QUE notre propre match
+// (même site + vraie fenêtre du match), et on ne garde que des nombres (jamais de HTML venu d'ailleurs).
+const num = (v, max) => { v = Number(v); return Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : 0; };
+const escTxt = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function cleanResult(r) {
+  const st = (r.stats && typeof r.stats === 'object') ? r.stats : {}, stats = {};
+  for (const k of ['damage', 'chests', 'supply', 'harvested', 'builds', 'headshots']) stats[k] = num(st[k], 1e7);
+  const xpLog = {};
+  if (r.xpLog && typeof r.xpLog === 'object') for (const [k, v] of Object.entries(r.xpLog).slice(0, 40)) xpLog[escTxt(String(k).slice(0, 60))] = num(v, 1e6);
+  return { type: 'stormdrop-result', action: r.action === 'replay' ? 'replay' : 'lobby', won: r.won === true, placement: Math.max(1, num(r.placement, 100)) || 30,
+    kills: num(r.kills, 1000), time: num(r.time, 36000), xp: num(r.xp, 1e6), xpLog, stats };
+}
 window.addEventListener('message', (e) => {
-  const d = e.data; if (!d || d.type !== 'stormdrop-result') return;
-  const fr = $('matchFrame'); if (fr) fr.remove();
+  const fr = $('matchFrame');
+  if (!fr || e.source !== fr.contentWindow || e.origin !== location.origin) return;
+  if (!e.data || e.data.type !== 'stormdrop-result') return;
+  const d = cleanResult(e.data);
+  fr.remove();
   inMatch = false; cancelMM2(); if (audioOn) playMusic('lobby');
   running = true; lastT = performance.now(); requestAnimationFrame(loop);
   const summary = applyResult(d);
