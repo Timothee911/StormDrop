@@ -6,6 +6,40 @@ Battle royale web complet en Three.js, jouable dans le navigateur et installable
 
 Inspirée du Chapitre 2 Saison 2 de Fortnite : cinq POI espions (L'Agence, Le Requin, Le Yacht, La Grotte, La Plateforme) patrouillés par des Ombres et cinq boss mythiques (Midas, Skye, Meowscles, Brutus, TNTina). Chaque boss et chaque Ombre possède désormais son circuit propre : 22 rondes spatialement distinctes, avec des secteurs et des vitesses différents. Les boss lâchent une arme mythique et une carte d'accès qui ouvre le coffre-fort de leur POI (ligne bleue guide sur la carte). Les cabines téléphoniques rouges donnent un déguisement d'Ombre ; tirer ou être touché le casse.
 
+## Nature (pack 3D)
+
+- Arbres, sapins (enneigés en toundra), arbres morts, arbres tortueux rouges, rochers, buissons, fougères, fleurs, champignons, hautes herbes et cailloux viennent du pack « Stylized Nature MegaKit ».
+- `tools/nature2js.py` convertit les `.glb` (86 Mo) en `js/nature.js` et `img/nature/` (0,9 Mo) : troncs simplifiés, feuillage éclairci, version lointaine de chaque arbre.
+- `js/flora.js` les dessine par instances : arbres détaillés près de la caméra, simplifiés au loin ; petites plantes autour de la caméra seulement. Le feuillage collé à la caméra se dissout pour ne pas boucher la vue.
+- Les tirs et la récolte utilisent des volumes simples invisibles ; les buissons et plantes n'ont pas de collision.
+
+## Mécaniques (`js/play.js`)
+
+- **Déplacement** : escalade des rebords (Saut maintenu contre un mur jusqu'à environ 3 m), roulade (Alt gauche, moitié des dégâts reçus, recharge 2,4 s), glissade plus rapide en descente, élan conservé en l'air.
+- **Objets à lancer** : grenade, onde de choc (projette tout le monde, sans dégâts de chute), fumigène (coupe la vue des IA). Tir maintenu = trajectoire affichée, relâcher = lancer.
+- **Établis** : améliorent la rareté de l'arme en main contre des matériaux, jusqu'à Légendaire.
+- **Contrats** : chasse, pilleur, tireur, bûcheron, téméraire ; récompense en butin et en XP.
+- **Tyroliennes** entre les villages, **barils explosifs** (percés, ils brûlent puis explosent).
+- **Événements** au hasard pendant la partie : pluie de météorites, gravité lunaire, ruée vers l'or, vent arrière. Désactivés dans un navigateur piloté (`navigator.webdriver`) pour des tests reproductibles.
+- **IA** : roulades, grenades, vue coupée par la fumée.
+
+## Image et effets
+
+- `js/outline.js` : contours teintés, occlusion ambiante, brume lointaine, halo, rayons du soleil, étalonnage, netteté. Coupé sur téléphone en qualité basse et sur un rendu logiciel.
+- `js/fx.js` : particules animées par la carte graphique (tirs, impacts, explosions, fumée, bouclier brisé, éliminations).
+
+## Maisons
+
+- Cinq styles avec leurs matières (`js/housemat.js`) : pavillon en bardage, maison de ville en brique à pignons à redents, chalet en rondins sous la neige, cabane de plage au toit de palme, maison du désert en crépi avec terrasse. Les immeubles ont devanture, stores rayés, balcons à barreaux et corniche.
+- Toits à vrais rangs de tuiles, marchables jusqu'au bout du débord ; vitres transparentes ; papier peint et parquet à l'intérieur.
+
+## Meubles (pack 3D)
+
+- Maisons et immeubles sont meublés avec l'« Office Pack » : bureaux équipés, canapés, fauteuils, bibliothèques, armoires, salles d'eau, cartons, plantes, distributeurs, fontaines, imprimantes, lampes. Les immeubles mélangent étages de bureaux et logements.
+- `tools/meubles2js.py` remet chaque modèle à l'échelle, le simplifie et met ses couleurs dans les sommets (`js/meubles.js`, 0,5 Mo, aucune image).
+- Murs intérieurs : tableaux, horloges, panneaux, étagères, cibles, calendriers, rideaux, stores, interrupteurs et prises, jamais sur une porte, une fenêtre ou la cage d'escalier. Un mur détruit emporte ce qui y est accroché.
+- Les gros meubles sont solides, les petits objets sont décoratifs. Un meuble n'est dessiné qu'à proximité de la caméra.
+
 ## Feel de la pioche
 
 - **Sons d'impact différenciés** : l'audio reste 100 % synthétisé, mais chaque matériau (bois, pierre, métal) a sa signature — pitch, filtration, résonance — et les crits montent le tout d'un cran. Chaque coup est légèrement détuné au hasard pour ne jamais sonner deux fois pareil.
@@ -43,7 +77,7 @@ Refaite pour se rapprocher de la Grotte du Chapitre 2 Saison 2 :
 ## Hélico de combat et nouveau sol
 
 - **Hélico de combat** : le bus de combat est remplacé par un hélicoptère militaire kaki à bandes jaunes. Il a un cockpit vitré, des portes latérales ouvertes avec mitrailleuses, des ailerons à paniers de roquettes, un canon sous le nez et des patins. Le rotor principal et le rotor de queue tournent, l'appareil vole nez légèrement piqué, et on entend le « tchop » des pales. Le trajet, le saut et le compte à rebours de la zone ne changent pas.
-- **Herbe** : trois verts mélangés à grande échelle. Au sol, le shader dessine des brins, des creux sombres entre les touffes, des pointes éclairées, du trèfle et de petites fleurs des champs. Les touffes en 3D ont des pieds plus sombres et des pointes plus claires.
+- **Herbe** (`js/grass.js`) : prairie continue autour de la caméra, dessinée par la carte graphique. Les brins prennent la couleur du sol, ondulent sous les rafales et se couchent sous les pas et les roues. Pelouse plus rase dans les villages, rien sous les bâtiments, les allées et les rochers. Fleurs des champs par zones de couleur.
 - **Terre** : plaques de terre battue dans les prairies et sentiers sinueux à travers l'île, avec un bord irrégulier contre l'herbe. On y voit des mottes, des cailloux, des fissures et quelques pousses. Aucune touffe d'herbe ne pousse sur la terre.
 
 ## Ciel et tenues de l'Ombre

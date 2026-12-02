@@ -1,6 +1,6 @@
 // Cosmetics catalog + procedural character / pickaxe / glider / backpack models + emote poses
 import * as THREE from 'three';
-import { KAIA } from './kaia.js';
+import { SQUELETTE } from './squelette.js';
 
 export const RARITIES = {
   common: { name: 'Commun', color: '#9aa3b5', grad: ['#b9c0cc', '#6e7687'] },
@@ -33,7 +33,6 @@ export const SKINS = {
   surf: { name: 'Surfeur Solaire', rarity: 'uncommon', shirt: 0x00c2c7, pants: 0xffa52d, skin: 0xc68b5e, hat: 0xffffff, style: 'none', extra: 'shades', desc: 'Toujours sur la vague.' },
   // Agents du Chapitre 2 Saison 2
   ombre: { name: 'Ombre', rarity: 'rare', shirt: 0x1a1a22, pants: 0x14141c, skin: 0xb07a52, hat: 0x111118, style: 'fedora', extra: 'shades', desc: 'L’uniforme parfait de l’ombre.' },
-  kaia: { name: 'Kaia Volt', rarity: 'legendary', model: 'kaia', shirt: 0x2b2f3a, pants: 0x2b2f3a, skin: 0xf2b88c, hat: 0x1a1008, style: 'none', desc: 'Tenue tactique, élan électrique.' },
   midas: { name: 'Midas', rarity: 'legendary', shirt: 0xd9a900, pants: 0x8a6a00, skin: 0xf2c6a0, hat: 0x1a1a1a, style: 'fedora', extra: 'shades', accent: 0xffc400, desc: 'Tout ce qu’il touche devient or.' },
   brutus: { name: 'Brutus', rarity: 'epic', shirt: 0x3a4a5a, pants: 0x2a3a4a, skin: 0xd9a77c, hat: 0x222831, style: 'helmet', extra: 'visor', accent: 0x39ff88, desc: 'Le colosse de La Grotte.' },
   skye: { name: 'Skye', rarity: 'epic', shirt: 0xff8fc7, pants: 0xffffff, skin: 0xf2c6a0, hair: 0x6b4226, hat: 0xff8fc7, style: 'beanie', desc: 'Toujours accompagnée d’Ollie.' },
@@ -174,15 +173,6 @@ function roundedBoxGeo(w, h, d, r) {
     return g;
   });
 }
-// Segment de membre : capsule effilée verticale, haut à y=0 (articulation), bas à y=-len.
-function limbGeo(r1, r2, len) {
-  return geo(`lb${r3(r1)},${r3(r2)},${r3(len)}`, () => {
-    const pts = [];
-    for (let i = 0; i <= 4; i++) { const a = -Math.PI / 2 + i / 4 * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(0, Math.cos(a) * r2), -len + r2 + Math.sin(a) * r2)); }
-    for (let i = 0; i <= 4; i++) { const a = i / 4 * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(0, Math.cos(a) * r1), -r1 + Math.sin(a) * r1)); }
-    return new THREE.LatheGeometry(pts, 12);
-  });
-}
 // Volume sculpté par sections : chaque anneau [y, demi-largeur, profondeur avant (-z),
 // profondeur arrière (+z)] est une super-ellipse d'exposant n (2 = ellipse, plus = plus carré).
 // Les anneaux sont interpolés en Catmull-Rom pour une silhouette lisse (torse, tête, bassin).
@@ -214,24 +204,12 @@ function loftGeo(key, rings, n = 2.5, seg = 24, steps = 4) {
     return g;
   });
 }
-// point de la surface avant (-z) d'un loft en (x, y), interpolation linéaire des anneaux
-function loftFront(rings, n, x, y) {
-  let rx = rings[0][1], f = rings[0][2];
-  for (let i = 1; i < rings.length; i++) {
-    const a = rings[i - 1], b = rings[i];
-    if (y >= a[0] && y <= b[0]) { const t = (y - a[0]) / (b[0] - a[0]); rx = a[1] + (b[1] - a[1]) * t; f = a[2] + (b[2] - a[2]) * t; break; }
-  }
-  return -f * Math.max(0, 1 - Math.abs(x / rx) ** n) ** (1 / n);
-}
 const SPHERE = new THREE.SphereGeometry(1, 16, 12);
 const DOME = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-// Bande courbe autour du visage (lunettes, visière, masque) : arc de cylindre ouvert face à -z.
-function arcGeo(r, h, ang) { return geo(`arc${r3(r)},${r3(h)},${r3(ang)}`, () => new THREE.CylinderGeometry(r, r, h, 16, 1, true, Math.PI - ang / 2, ang)); }
 function part(g, geometry, m, x, y, z, sx = 1, sy = 1, sz = 1) {
   const o = new THREE.Mesh(geometry, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; g.add(o); return o;
 }
 export function rbox(g, w, h, d, x, y, z, m, r = Math.min(w, h, d) * 0.3) { return part(g, roundedBoxGeo(w, h, d, r), m, x, y, z); }
-function limb(g, r1, r2, len, x, y, z, m, sz = 1) { return part(g, limbGeo(r1, r2, len), m, x, y, z, 1, 1, sz); }
 function dome(g, r, x, y, z, m, sx = 1, sy = 1, sz = 1) { return part(g, DOME, m, x, y, z, r * sx, r * sy, r * sz); }
 // Sphère / cylindre / cône : formes organiques pour un rendu moins cubique.
 export function sph(g, r, x, y, z, m, sx = 1, sy = 1, sz = 1) { return part(g, SPHERE, m, x, y, z, r * sx, r * sy, r * sz); }
@@ -239,70 +217,20 @@ export function cyl(g, rt, rb, h, x, y, z, m, seg = 12) {
   return part(g, geo(`cy${r3(rt)},${r3(rb)},${r3(h)},${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg)), m, x, y, z);
 }
 
-// Tête façon Fortnite : crâne et visage sculptés d'un seul volume (mâchoire carrée,
-// pommettes, menton), grands yeux expressifs avec ligne de cils, nez modelé, lèvres.
+// Volume de tête de référence (0,4 × 0,5 × 0,42 m) sur lequel sont dessinées coiffes et
+// cheveux ; makeCharMesh le ramène à la taille de la tête du mannequin.
 const HEAD_RINGS = [
   [0.0, 0.05, 0.14, 0.02], [0.035, 0.1, 0.185, 0.07], [0.1, 0.152, 0.2, 0.15], [0.18, 0.182, 0.205, 0.19],
   [0.26, 0.196, 0.205, 0.215], [0.34, 0.2, 0.198, 0.222], [0.42, 0.18, 0.168, 0.2], [0.475, 0.12, 0.11, 0.14], [0.5, 0.03, 0.03, 0.04],
 ];
 const HEAD_N = 2.25;
-const faceZ = (x, y) => loftFront(HEAD_RINGS, HEAD_N, x, y);
-// Coque de cheveux : le crâne gonflé d'une épaisseur au-dessus d'une ligne inclinée
-// (yFront au front, yBack à la nuque) ; en dessous, la coque rentre en douceur sous la
-// peau, ce qui donne une lisière nette sans marches d'escalier.
-function hairGeo(yFront, yBack, th = 0.016) {
-  return geo(`hair${yFront},${yBack},${th}`, () => {
-    const out = loftGeo(`hairshell${th}`, HEAD_RINGS.map(([y, rx, f, b]) => [y * 1.04 + th * 0.6, rx + th, f + th, b + th * 1.4]), HEAD_N, 32, 6);
-    const inn = loftGeo('hairinner', HEAD_RINGS.map(([y, rx, f, b]) => [y * 0.99, rx - 0.008, f - 0.008, b - 0.008]), HEAD_N, 32, 6);
-    const g = out.clone(), p = g.attributes.position, q = inn.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const d = p.getY(i) - (yFront + (p.getZ(i) + 0.22) / 0.46 * (yBack - yFront));
-      const t = Math.min(1, Math.max(0, (d + 0.012) / 0.024)), w = t * t * (3 - 2 * t);
-      p.setXYZ(i, q.getX(i) + (p.getX(i) - q.getX(i)) * w, q.getY(i) + (p.getY(i) - q.getY(i)) * w, q.getZ(i) + (p.getZ(i) - q.getZ(i)) * w);
-    }
-    g.computeVertexNormals();
-    return g;
-  });
-}
-function buildFace(head, s, skinM, dark) {
-  part(head, loftGeo('head', HEAD_RINGS, HEAD_N, 24, 4), skinM, 0, 0, 0); // crâne + visage
-  limb(head, 0.016, 0.021, 0.09, 0, 0.27, faceZ(0, 0.27) + 0.002, skinM).rotation.x = 0.34; // arête du nez
-  sph(head, 0.024, 0, 0.183, faceZ(0, 0.183) - 0.018, skinM, 1, 0.9, 1); // bout du nez
-  for (const sx of [-1, 1]) sph(head, 0.015, sx * 0.022, 0.176, faceZ(0.022, 0.176) - 0.004, skinM); // ailes du nez
-  for (const sx of [-1, 1]) sph(head, 0.055, sx * 0.194, 0.24, 0.03, skinM, 0.4, 1, 0.7); // oreilles
-  head.userData.face = { lids: [], brows: [], mouth: null };
-  if (s.extra === 'shades' || s.extra === 'visor' || s.style === 'balaclava') return;
-  const white = mat(0xf7f8ff, { roughness: 0.2 }), iris = mat(s.eyes || 0x4a2e1a, { roughness: 0.15 });
-  const pupil = mat(0x07070a, { roughness: 0.1 }), shine = mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.6 });
-  for (const sx of [-1, 1]) {
-    const x = sx * 0.08, z = faceZ(x, 0.27);
-    sph(head, 0.046, x, 0.27, z + 0.016, white, 1, 0.78, 0.5); // globe
-    sph(head, 0.028, x, 0.268, z - 0.004, iris, 1, 1, 0.42); // iris
-    sph(head, 0.014, x, 0.268, z - 0.009, pupil, 1, 1, 0.4); // pupille
-    sph(head, 0.007, x + sx * -0.009, 0.279, z - 0.015, shine); // reflet
-    sph(head, 0.048, x, 0.296, z + 0.012, dark, 1.06, 0.26, 0.55); // ligne de cils
-    const brow = rbox(head, 0.105, 0.03, 0.035, sx * 0.085, 0.335, faceZ(sx * 0.085, 0.335) + 0.006, mat(s.brows || s.hair || 0x2f2318), 0.013);
-    brow.rotation.z = -sx * 0.12; brow.rotation.y = sx * 0.25; // sourcils épais
-    brow.userData.base = { y: brow.position.y, rz: brow.rotation.z, sx }; head.userData.face.brows.push(brow);
-    // paupière (couleur de peau) : invisible yeux ouverts, descend pour cligner
-    const lid = sph(head, 0.05, x, 0.28, z + 0.012, skinM, 1.04, 0.8, 0.56); lid.visible = false; lid.userData.sx = sx; head.userData.face.lids.push(lid);
-  }
-  if (s.extra !== 'mask') {
-    const lip = mat(new THREE.Color(s.skin).lerp(new THREE.Color(0xa83a3a), 0.4).getHex(), { roughness: 0.4 });
-    sph(head, 0.042, 0, 0.106, faceZ(0, 0.106) + 0.004, lip, 1, 0.3, 0.45); // lèvre supérieure
-    const low = sph(head, 0.038, 0, 0.084, faceZ(0, 0.084) + 0.006, lip, 1, 0.38, 0.5); // lèvre inférieure
-    low.userData.base = low.position.y; head.userData.face.mouth = low;
-    const inner = sph(head, 0.034, 0, 0.094, faceZ(0, 0.094) + 0.012, mat(0x3a1010), 1, 0.05, 0.4); inner.userData.base = inner.scale.y; head.userData.face.inner = inner; // bouche ouverte
-    rbox(head, 0.07, 0.007, 0.012, 0, 0.096, faceZ(0, 0.096) - 0.004, mat(0x3a1414), 0.003); // commissure
-  }
-}
-function buildHead(head, s) {
-  const skinM = mat(s.skin, { roughness: 0.55 });
+// head : repère des coiffes (0,4 × 0,5 × 0,42 m) ; bare : tête du mannequin (visage, cheveux)
+function buildHead(head, s, bare) {
   const hat = mat(s.hat), dark = mat(0x14141c);
   const acc = s.accent !== undefined ? mat(s.accent, { emissive: s.accent, emissiveIntensity: 0.6 }) : hat;
   const st = s.style;
+  if (st !== 'knight' && st !== 'balaclava') buildFace(bare, s);
   if (st === 'astro') {
-    buildFace(head, s, skinM, dark);
     const glass = new THREE.Mesh(new THREE.SphereGeometry(0.4, 18, 14), new THREE.MeshStandardMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.3 }));
     glass.position.y = 0.24; glass.castShadow = true; head.add(glass);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.05, 8, 20), mat(0xdfe4ee, { metalness: 0.4, roughness: 0.4 }));
@@ -317,16 +245,18 @@ function buildHead(head, s) {
     rbox(head, 0.06, 0.22, 0.03, 0, 0.1, -0.232, steel, 0.012); // nasal
     for (let i = 0; i < 3; i++) rbox(head, 0.3, 0.02, 0.02, 0, 0.06 + i * 0.05, -0.228, dark, 0.008); // grille
     rbox(head, 0.1, 0.34, 0.4, 0, 0.66, 0.04, hat, 0.05); // panache
-  } else buildFace(head, s, skinM, dark);
-  // cheveux : coque qui dégage le front et descend sur la nuque, mèches en volume
+  }
+  // cheveux : coque ajustée au crâne qui dégage le front et descend sur la nuque, mèches en volume
+  const scalp = (m, front = 0.262, back = 0.1) => part(bare, sqHeadShell(`h${front},${back}`, hairline(front, back), 0.013), m, 0, 0, 0);
   const hairC = s.hair || 0x2f2318;
   if (st === 'none' || st === 'cap' || st === 'capback' || st === 'ears' || st === 'crown' || st === 'mohawk' || s.hair) {
     const hairM = mat(hairC, { roughness: 0.9 });
-    part(head, st === 'mohawk' ? hairGeo(0.39, 0.3, 0.008) : hairGeo(0.37, 0.12), hairM, 0, 0, 0);
+    st === 'mohawk' ? scalp(hairM, 0.285, 0.24) : scalp(hairM);
     if (st === 'none') for (const [x, rz] of [[-0.09, 0.5], [0.0, 0.2], [0.09, -0.35]]) { // mèches sur le front
       const m = sph(head, 0.075, x, 0.5, -0.1, hairM, 1, 0.55, 1.5); m.rotation.set(-0.5, 0, rz);
     }
   }
+  else if (['fedora', 'peaked', 'tricorn', 'straw', 'beanie', 'helmet'].includes(st)) scalp(mat(hairC, { roughness: 0.9 }), 0.28, 0.125);
   if (s.hair) sph(head, 0.2, 0, 0.2, 0.1, mat(s.hair, { roughness: 0.9 }), 1.1, 1.25, 0.8); // chevelure longue
   if (st === 'cap' || st === 'capback') {
     dome(head, 0.252, 0, 0.34, 0.01, hat, 1, 0.9, 1.08).rotation.x = 0.12;
@@ -368,7 +298,7 @@ function buildHead(head, s) {
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; cyl(head, 0, 0.04, 0.14, Math.sin(a) * 0.18, 0.62, Math.cos(a) * 0.19, gold, 8); }
   }
   if (st === 'horns') {
-    part(head, hairGeo(0.37, 0.12), mat(0x3a0a14), 0, 0, 0);
+    scalp(mat(0x3a0a14));
     cyl(head, 0.012, 0.05, 0.32, -0.18, 0.62, 0, acc, 10).rotation.z = 0.4;
     cyl(head, 0.012, 0.05, 0.32, 0.18, 0.62, 0, acc, 10).rotation.z = -0.4;
   }
@@ -388,8 +318,8 @@ function buildHead(head, s) {
   }
   if (st === 'balaclava') { // cagoule tactique + lunettes de vision nocturne relevées
     const fab = mat(s.hat, { roughness: 1 });
-    part(head, hairGeo(0.0, -0.02, 0.014), fab, 0, 0, 0);
-    part(head, arcGeo(0.228, 0.075, 2.0), mat(0x0d1a14, { metalness: 0.4, roughness: 0.15, emissive: 0x0b3a1c, emissiveIntensity: 0.5, side: THREE.DoubleSide }), 0, 0.28, 0, 1, 1, 1.05);
+    part(bare, sqHeadShell('cagoule', () => 0.06, 0.007), fab, 0, 0, 0);
+    part(bare, sqFacePatch(0.172, 0.216, 1.3, 0.014), mat(0x0d1a14, { metalness: 0.4, roughness: 0.15, emissive: 0x0b3a1c, emissiveIntensity: 0.5, side: THREE.DoubleSide }), 0, 0, 0);
     rbox(head, 0.2, 0.06, 0.07, 0, 0.47, -0.2, mat(0x22252b, { metalness: 0.5, roughness: 0.4 }), 0.02).rotation.x = -0.5; // support de casque
     for (const sx of [-1, 1]) cyl(head, 0.032, 0.036, 0.09, sx * 0.05, 0.53, -0.23, mat(0x1a1d22, { metalness: 0.5, roughness: 0.35 }), 10).rotation.x = -1.1; // tubes relevés
     for (const sx of [-1, 1]) cyl(head, 0.07, 0.07, 0.05, sx * 0.22, 0.25, 0.02, mat(0x202329, { roughness: 0.6 }), 12).rotation.z = Math.PI / 2; // casque radio
@@ -443,31 +373,28 @@ function buildHead(head, s) {
   }
   if (st === 'flame') { // chevelure de flammes (lumineuse), sourcils embrasés
     const f1 = mat(s.hat, { emissive: s.hat, emissiveIntensity: 1.4 }), f2 = mat(s.accent || 0xffb000, { emissive: s.accent || 0xffb000, emissiveIntensity: 1.6 });
-    part(head, hairGeo(0.37, 0.12), mat(0x3a0f00), 0, 0, 0);
+    scalp(mat(0x3a0f00));
     const tips = [[0, 0.6, -0.04, 0.15, 0.58], [-0.14, 0.55, 0.0, 0.12, 0.46], [0.14, 0.55, 0.0, 0.12, 0.46], [-0.08, 0.56, 0.14, 0.12, 0.44], [0.08, 0.56, 0.14, 0.12, 0.44], [0, 0.52, 0.22, 0.11, 0.38], [-0.2, 0.44, 0.1, 0.1, 0.34], [0.2, 0.44, 0.1, 0.1, 0.34], [-0.21, 0.4, -0.08, 0.08, 0.26], [0.21, 0.4, -0.08, 0.08, 0.26], [0, 0.48, 0.28, 0.09, 0.3]];
     tips.forEach(([x, y, z, r, h], i) => { const cn = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), i % 2 ? f2 : f1); cn.position.set(x, y + h * 0.3, z); cn.rotation.x = 0.35 + z; cn.rotation.z = -x * 1.4; cn.castShadow = true; head.add(cn); });
     head.userData.flame = true;
   }
-  if (s.extra === 'visor') part(head, arcGeo(0.222, 0.09, 2.2), mat(s.accent || s.hat, { emissive: s.accent || s.hat, emissiveIntensity: 1.2, side: THREE.DoubleSide }), 0, 0.28, 0, 1, 1, 1.06);
-  if (s.extra === 'shades') part(head, arcGeo(0.22, 0.07, 1.9), mat(0x050505, { metalness: 0.8, roughness: 0.1, side: THREE.DoubleSide }), 0, 0.28, 0, 1, 1, 1.05);
-  if (s.extra === 'mask') part(head, arcGeo(0.178, 0.16, 2.6), mat(s.shirt, { side: THREE.DoubleSide }), 0, 0.11, -0.03);
+  if (s.extra === 'visor') part(bare, sqFacePatch(0.168, 0.224, 1.45, 0.02), mat(s.accent || s.hat, { emissive: s.accent || s.hat, emissiveIntensity: 1.2, side: THREE.DoubleSide }), 0, 0, 0);
+  if (s.extra === 'shades') part(bare, sqFacePatch(0.174, 0.214, 1.35, 0.017), mat(0x050505, { metalness: 0.8, roughness: 0.1, side: THREE.DoubleSide }), 0, 0, 0);
+  if (s.extra === 'mask') part(bare, sqFacePatch(0.058, 0.162, 1.75, 0.013), mat(s.shirt, { side: THREE.DoubleSide }), 0, 0, 0);
 }
 // Bretelles partagées : deux sangles visibles dans le dos, plaquées sur la face
-// arrière du sac (comme un vrai sac à dos porté), + deux sangles sur la poitrine.
+// arrière du sac (comme un vrai sac à dos porté).
 function backpackStraps(torso, color, z, yTop = 0.72, yBot = 0.3, sx = 0.15, ry = 0, rx = 0.05) {
   const m = mat(color, { roughness: 0.7 });
   const h = Math.max(0.2, yTop - yBot), cy = (yTop + yBot) / 2;
   for (const s of [-1, 1]) {
     const b = rbox(torso, 0.06, h, 0.03, s * sx, cy, z, m, 0.012); // sangle sur le sac
     b.rotation.x = rx; b.rotation.y = s * ry; // ry : épouse les objets ronds
-    if (!PACK_ALONE) onChest(torso, 0.05, 0.34, 0.022, s * 0.16, 0.49, m, 0.008); // sangle poitrine
   }
 }
-// Sac à dos seul (vignettes) : sans personnage ni sangles de poitrine
-let PACK_ALONE = false;
+// Sac à dos seul (vignettes)
 export function makeBackpack(id) {
-  const g = new THREE.Group(); PACK_ALONE = true;
-  try { buildBackpack(g, id); } finally { PACK_ALONE = false; }
+  const g = new THREE.Group(); buildBackpack(g, id);
   return g;
 }
 function buildBackpack(torso, id) {
@@ -924,6 +851,14 @@ export function makeGlider(id = 'default') {
 }
 // Parachute de descente : toile en demi-sphère à rayures + suspentes vers
 // les épaules. Utilise les couleurs du planeur choisi (cosmétique conservée).
+// Géométrie du bras du mannequin (côté droit, repère du perso) : épaule, main au repos
+// depuis l'épaule, et poignée du parachute à portée exacte de la main, bras tendu.
+export const ARM = (() => {
+  const { shR, elR, hand } = SQUELETTE.pivots;
+  const sh = [shR[0], SQUELETTE.torsoY + shR[1], shR[2]], reach = [elR[0] + hand[0], elR[1] + hand[1]];
+  const L = Math.hypot(reach[0], reach[1]);
+  return { sh, reach, grip: [sh[0] + L * 0.8, sh[1] + L * 0.6, sh[2]] };
+})();
 export function makeParachute(id = 'default') {
   const G = GLIDERS[id] || GLIDERS.default;
   const g = new THREE.Group();
@@ -968,243 +903,491 @@ export function makeParachute(id = 'default') {
     line(Math.cos(a) * 2.25, 5.25, Math.sin(a) * 2.25, 0, 2.05, 0);
   }
   // deux sangles vers les épaules
-  line(0, 2.05, 0, 0.385, 1.55, 0);
-  line(0, 2.05, 0, -0.385, 1.55, 0);
+  for (const sgn of [1, -1]) line(0, 2.05, 0, sgn * 0.17, ARM.sh[1] + 0.1, ARM.sh[2]);
   // poignées de commande : deux risers qui partent du harnais vers l'extérieur,
-  // exactement là où les mains du personnage viennent s'accrocher (±1 m, à
-  // hauteur des épaules levées) — voir animateChar, mode 'glide'.
+  // exactement là où les mains du personnage viennent s'accrocher (ARM.grip) — voir animateChar, mode 'glide'.
   for (const sgn of [1, -1]) {
-    line(0, 2.05, 0, sgn * 1.0, 2.0, 0);
+    line(0, 2.05, 0, sgn * ARM.grip[0], ARM.grip[1], ARM.grip[2]);
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.34, 8), mat(0x2a303c));
-    grip.rotation.z = Math.PI / 2; grip.position.set(sgn * 1.0, 2.0, 0); grip.castShadow = true; grip.userData.grip = sgn; g.add(grip);
+    grip.rotation.z = Math.PI / 2; grip.position.set(sgn * ARM.grip[0], ARM.grip[1], ARM.grip[2]); grip.castShadow = true; grip.userData.grip = sgn; g.add(grip);
   }
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
-// Anneaux [y, demi-largeur, avant, arrière] du torse (repère du groupe torse, y=0 aux hanches) :
-// silhouette en V façon Fortnite, taille fine, pectoraux et trapèzes marqués.
-const PELVIS_RINGS = [[-0.07, 0.1, 0.08, 0.09], [-0.03, 0.2, 0.135, 0.15], [0.04, 0.25, 0.155, 0.172], [0.13, 0.258, 0.155, 0.168], [0.2, 0.256, 0.152, 0.16], [0.25, 0.24, 0.14, 0.15]];
-const CHEST_RINGS = [[0.15, 0.24, 0.14, 0.14], [0.24, 0.252, 0.152, 0.148], [0.34, 0.275, 0.168, 0.152], [0.45, 0.315, 0.2, 0.162], [0.54, 0.33, 0.206, 0.17], [0.62, 0.335, 0.183, 0.17], [0.68, 0.275, 0.143, 0.15], [0.735, 0.17, 0.1, 0.11], [0.77, 0.08, 0.065, 0.07]];
-const CHEST_N = 2.6;
-// Basket sculptée le long du pied (loft couché : y du loft = du talon vers la pointe,
-// « avant » = sous le pied, « arrière » = dessus) : talon, tige montante, cou-de-pied, pointe.
-const SHOE_RINGS = [[0, 0.055, 0.035, 0.06], [0.03, 0.088, 0.048, 0.11], [0.1, 0.094, 0.05, 0.135], [0.18, 0.091, 0.05, 0.095], [0.26, 0.097, 0.05, 0.068], [0.32, 0.09, 0.048, 0.058], [0.36, 0.05, 0.035, 0.035]];
-const SOLE_RINGS = [[-0.005, 0.06, 0.03, 0.03], [0.03, 0.097, 0.032, 0.032], [0.18, 0.095, 0.032, 0.032], [0.27, 0.102, 0.032, 0.032], [0.34, 0.093, 0.03, 0.03], [0.372, 0.05, 0.024, 0.024]];
-// z de la surface avant du buste en (x, y) : pour poser poches, fermeture, rayures
-const chestFront = (x, y) => loftFront(CHEST_RINGS, CHEST_N, x, y);
-// détail plaqué sur le buste : posé sur la surface et tourné selon sa courbure
-function onChest(torso, w, h, d, x, y, m, r) {
-  const b = rbox(torso, w, h, d, x, y, chestFront(x, y) - d * 0.15, m, r);
-  b.rotation.y = -Math.atan((chestFront(x + 0.01, y) - chestFront(x - 0.01, y)) / 0.02);
-  b.rotation.x = Math.atan((chestFront(x, y + 0.01) - chestFront(x, y - 0.01)) / 0.02);
-  return b;
-}
-// --- Kaia Volt : modèle importé (kaia.js, généré depuis kaia-volt.obj) --------------------
-// Même squelette que le personnage procédural : hanches/genoux/épaules/coudes/tête/torse,
-// pour que toutes les animations et emotes du jeu fonctionnent telles quelles.
-const KAIA_GEO = new Map(), KAIA_MAT = new Map();
-function kaiaBuf(s) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; }
-function kaiaGeo(bone, i) {
-  const k = bone + i; let g = KAIA_GEO.get(k);
+// ---------------------------------------------------------------------------
+// MANNEQUIN COMMUN (squelette.js, généré depuis squelette.glb) : tous les skins
+// partagent ce corps, découpé sur le squelette du perso (hanches/genoux/épaules/
+// coudes/tête/torse) pour que toutes les animations et emotes fonctionnent.
+// Chaque skin le teinte (haut, pantalon, peau, mains, chaussures) et y ajoute
+// sa coiffe, ses accessoires et son sac à dos.
+// ---------------------------------------------------------------------------
+const SQ_GEO = new Map();
+function sqBuf(s) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; }
+function sqGeo(bone, i) {
+  const k = bone + i; let g = SQ_GEO.get(k);
   if (!g) {
-    const p = KAIA.parts[bone][i];
+    const p = SQUELETTE.parts[bone][i];
     g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(new Int16Array(kaiaBuf(p.p)), (v) => v / KAIA.Q), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(new Int8Array(kaiaBuf(p.n)), (v) => v / 127), 3));
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(kaiaBuf(p.i)), 1));
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(new Int16Array(sqBuf(p.p)), (v) => v / SQUELETTE.Q), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(new Int8Array(sqBuf(p.n)), (v) => v / 127), 3));
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(sqBuf(p.i)), 1));
     g.computeBoundingSphere();
-    KAIA_GEO.set(k, g);
+    SQ_GEO.set(k, g);
   }
   return g;
 }
-function kaiaMat(name) {
-  let m = KAIA_MAT.get(name);
-  if (!m) { const d = KAIA.mats[name]; m = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(d.c[0], d.c[1], d.c[2], THREE.LinearSRGBColorSpace), roughness: d.r }); KAIA_MAT.set(name, m); }
-  return m;
+// tête visible : l'avant est rentré, le visage sculpté (faceGeo) le recouvre
+function headCore(i) {
+  return geo('headcore' + i, () => {
+    const g = sqGeo('head', i).clone(), p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      const x = p.getX(k), y = p.getY(k), z = p.getZ(k) - SQ_HC.z, a = Math.abs(Math.atan2(x, -z));
+      const f = 1 - 0.2 * sst(1.68, 1.4, a) * sst(0.288, 0.262, y) * sst(0.05, 0.066, y);
+      p.setXYZ(k, x * f, y, SQ_HC.z + z * f);
+    }
+    return g;
+  });
 }
-function kaiaFill(group, bone) {
-  (KAIA.parts[bone] || []).forEach((p, i) => { const m = new THREE.Mesh(kaiaGeo(bone, i), kaiaMat(p.m)); m.castShadow = true; group.add(m); });
+function sqFill(group, bone, M) {
+  (SQUELETTE.parts[bone] || []).forEach((p, i) => { const m = new THREE.Mesh(bone === 'head' ? headCore(i) : sqGeo(bone, i), M[p.m]); m.castShadow = true; group.add(m); });
 }
-function buildKaia(cos) {
-  const pv = KAIA.pivots, at = (grp, v) => { grp.position.set(v[0], v[1], v[2]); return grp; };
+// --- Surface du mannequin : lancer de rayon sur les pièces, pour poser visage, cheveux
+// et vêtements exactement dessus (calculé une seule fois, puis gardé en cache).
+const SQ_TRI = new Map();
+function sqTris(bone) {
+  let T = SQ_TRI.get(bone);
+  if (!T) {
+    T = [];
+    (SQUELETTE.parts[bone] || []).forEach((p, i) => { const g = sqGeo(bone, i), a = g.attributes.position, x = g.index; for (let k = 0; k < x.count; k += 3) T.push([0, 1, 2].map((c) => new THREE.Vector3().fromBufferAttribute(a, x.getX(k + c)))); });
+    SQ_TRI.set(bone, T);
+  }
+  return T;
+}
+const _ray = new THREE.Ray(), _hit = new THREE.Vector3();
+// dernière face touchée en partant de o vers d (la peau extérieure), ou null
+function sqCast(bone, o, d) {
+  _ray.origin.copy(o); _ray.direction.copy(d).normalize();
+  let best = null, bd = -1;
+  for (const t of sqTris(bone)) if (_ray.intersectTriangle(t[0], t[1], t[2], false, _hit)) { const l = _hit.distanceTo(o); if (l > bd) { bd = l; best = _hit.clone(); } }
+  return best;
+}
+const SQ_Z = new Map();
+// z de la surface avant (dir = -1) ou arrière (dir = 1) d'une pièce en (x, y)
+function sqZ(bone, x, y, dir = -1) {
+  const k = `${bone},${r3(x)},${r3(y)},${dir}`; let z = SQ_Z.get(k);
+  if (z === undefined) { const h = sqCast(bone, new THREE.Vector3(x, y, dir * 0.015), new THREE.Vector3(0, 0, dir)); z = h ? h.z : dir * 0.1; SQ_Z.set(k, z); }
+  return z;
+}
+// Détail plaqué sur une surface : posé dessus et incliné selon sa courbure
+function sqOn(group, bone, w, h, d, x, y, m, r, dir = -1) {
+  const e = 0.015, zx = sqZ(bone, x + e, y, dir) - sqZ(bone, x - e, y, dir), zy = sqZ(bone, x, y + e, dir) - sqZ(bone, x, y - e, dir);
+  const b = rbox(group, w, h, d, x, y, sqZ(bone, x, y, dir), m, r);
+  b.rotation.y = -Math.atan(zx / (2 * e)); b.rotation.x = Math.atan(zy / (2 * e));
+  return b;
+}
+// Bande qui épouse une pièce entre y0 et y1 (ceinture, col, manchette, semelle…)
+function sqBand(bone, y0, y1, off, n = 3, seg = 28) {
+  return geo(`sqb${bone},${y0},${y1},${off}`, () => {
+    const pos = [], idx = [];
+    const ring = (y, o) => {
+      let x0 = 9, x1 = -9, z0 = 9, z1 = -9;
+      for (const t of sqTris(bone)) for (let k = 0; k < 3; k++) {
+        const a = t[k], b = t[(k + 1) % 3]; if ((a.y >= y) === (b.y >= y)) continue;
+        const u = (y - a.y) / (b.y - a.y), x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+      }
+      const c = new THREE.Vector3((x0 + x1) / 2, y, (z0 + z1) / 2);
+      for (let j = 0; j <= seg; j++) {
+        const a = j / seg * Math.PI * 2, d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), h = sqCast(bone, c, d);
+        const l = (h ? h.distanceTo(c) : Math.hypot((x1 - x0) / 2 * d.x, (z1 - z0) / 2 * d.z)) + o;
+        pos.push(c.x + d.x * l, y, c.z + d.z * l);
+      }
+    };
+    ring(y0, -0.004); for (let i = 0; i <= n; i++) ring(y0 + (y1 - y0) * i / n, off); ring(y1, -0.004);
+    for (let i = 0; i < n + 2; i++) for (let j = 0; j < seg; j++) { const a = i * (seg + 1) + j, b = a + seg + 1; idx.push(a, b, b + 1, a, b + 1, a + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  });
+}
+// Coque autour de la tête (cheveux, cagoule) : du sommet jusqu'à la lisière low(a),
+// hauteur du bord selon le cap a (0 = visage, π = nuque)
+const SQ_HC = new THREE.Vector3(0, 0.2, -0.025);
+function sqHeadShell(key, low, off, seg = 36, n = 12) {
+  return geo('sqh' + key, () => {
+    const pos = [], idx = [];
+    for (let j = 0; j <= seg; j++) {
+      const a = j / seg * Math.PI * 2, end = Math.PI / 2 + Math.atan((SQ_HC.y - low(Math.min(a, Math.PI * 2 - a))) / 0.1);
+      for (let i = 0; i <= n + 1; i++) {
+        const th = Math.max(0.001, end * Math.min(1, i / n)), d = new THREE.Vector3(Math.sin(th) * Math.sin(a), Math.cos(th), -Math.sin(th) * Math.cos(a));
+        const h = sqCast('head', SQ_HC, d), l = (h ? h.distanceTo(SQ_HC) : 0.1) + (i > n ? -0.006 : off * (0.55 + 0.45 * Math.min(1, (n - i) / 2)));
+        pos.push(SQ_HC.x + d.x * l, SQ_HC.y + d.y * l, SQ_HC.z + d.z * l);
+      }
+    }
+    const w = n + 2;
+    for (let j = 0; j < seg; j++) for (let i = 0; i < n + 1; i++) { const a = j * w + i, b = a + w; idx.push(a, b + 1, a + 1, a, b, b + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  });
+}
+function sqGrid(key, nu, nv, f) { // surface (u, v) dans [0, 1]², avec un bord rentrant d'un cran
+  return geo('sqg' + key, () => {
+    const pos = [], idx = [], w = nu + 3;
+    for (let j = -1; j <= nv + 1; j++) for (let i = -1; i <= nu + 1; i++) {
+      const rim = i < 0 || j < 0 || i > nu || j > nv;
+      pos.push(...f(Math.min(1, Math.max(0, i / nu)), Math.min(1, Math.max(0, j / nv)), rim));
+    }
+    for (let j = 0; j < nv + 2; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i, b = a + w; idx.push(a, b, b + 1, a, b + 1, a + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  });
+}
+// bande courbe sur le visage entre y0 et y1, de -amax à +amax autour de la tête
+function sqFacePatch(y0, y1, amax, off) {
+  return sqGrid(`f${y0},${y1},${amax},${off}`, 22, 4, (u, v, rim) => {
+    const y = y0 + (y1 - y0) * v, a = (u * 2 - 1) * amax, o = new THREE.Vector3(0, Math.max(y, 0.08), SQ_HC.z), d = new THREE.Vector3(Math.sin(a), 0, -Math.cos(a)); // sous le menton : tombe droit
+    faceZ(0, 0.2);
+    const h = sqCast('head', o, d), f = sqCast('face', o, d), l = Math.max(h ? h.distanceTo(o) : 0.09, f ? f.distanceTo(o) : 0) + (rim ? -0.004 : off);
+    return [d.x * l, y, SQ_HC.z + d.z * l];
+  });
+}
+// plaque sur le torse : centre cx(v), demi-largeur w(v), face avant (dir = -1) ou dos (1)
+function sqTorsoPatch(key, y0, y1, cx, w, off, dir = -1, nu = 4, nv = 12) {
+  return sqGrid(`t${key}${dir}`, nu, nv, (u, v, rim) => {
+    const y = y0 + (y1 - y0) * v, x = cx(v) - dir * (u * 2 - 1) * w(v);
+    return [x, y, sqZ('torso', x, y, dir) + dir * (rim ? -0.004 : off)];
+  });
+}
+// Lisière des cheveux : front dégagé, pattes devant les oreilles, nuque couverte
+const hairline = (front, back) => (a) => { const t = Math.min(1, Math.max(0, (a - 0.75) / 0.75)); return front + (back - front) * t * t * (3 - 2 * t); };
+
+const sqNeckZ = () => { let z0 = 9, z1 = -9; for (const t of sqTris('head')) for (const v of t) if (v.y < 0.045) { z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); } return SQUELETTE.pivots.head[2] + (z0 + z1) / 2; };
+
+// --- Visage : une seule surface sculptée sur l'avant de la tête (arcades, orbites, nez,
+// pommettes, lèvres, menton, mâchoire), teintée par sommet (lèvres, joues, ombres des yeux),
+// plus des yeux sphériques sous paupières, des sourcils et des oreilles.
+const EYE = { x: 0.0405, y: 0.1955 };
+const gau = (v, s) => Math.exp(-v * v / (2 * s * s));
+const sst = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+// relief du visage : poussée vers l'avant (z) et vers l'extérieur (r) au point (x, y)
+function faceRelief(x, y) {
+  const X = Math.abs(x); let z = 0, r = 0;
+  // nez court et rond : arête douce, bout en bouton, ailes bombées
+  const t = sst(0.212, 0.152, y);
+  z += (0.0015 + 0.0085 * t) * sst(0.141, 0.151, y) * Math.exp(-Math.pow(X / (0.0085 + 0.0045 * t), 2));
+  z += 0.0068 * gau(X, 0.0098) * gau(y - 0.1535, 0.0068); // bout du nez
+  z += 0.0052 * gau(X - 0.0122, 0.0052) * gau(y - 0.1485, 0.005); // ailes
+  z -= 0.0034 * gau(X - 0.0066, 0.0026) * gau(y - 0.1428, 0.0022); // narines
+  // front et arcades adoucies, orbites peu creusées
+  z += 0.0042 * gau(X - 0.036, 0.026) * gau(y - 0.2275, 0.0095);
+  z -= 0.0028 * Math.exp(-Math.pow((X - EYE.x) / 0.031, 4) - Math.pow((y - EYE.y) / 0.024, 4));
+  // joues pleines, pommettes rondes
+  r += 0.0075 * gau(X - 0.062, 0.022) * gau(y - 0.158, 0.02);
+  z += 0.0032 * gau(X - 0.047, 0.016) * gau(y - 0.152, 0.013);
+  // bouche souriante : lèvres fines, fente relevée aux coins, fossettes
+  const m = y - 6.5 * X * X;
+  z += 0.0035 * gau(X, 0.026) * gau(m - 0.112, 0.014); // volume du museau
+  z += 0.0032 * gau(X, 0.016) * gau(m - 0.1172, 0.0034); // lèvre supérieure
+  z += 0.0045 * gau(X, 0.0145) * gau(m - 0.1062 - X * 0.04, 0.0042); // lèvre inférieure
+  z -= 0.0042 * Math.exp(-Math.pow(X / 0.0245, 6)) * gau(m - 0.1118, 0.0015); // fente
+  z -= 0.0022 * gau(X - 0.027, 0.0035) * gau(y - 0.1178, 0.004); // fossettes
+  z -= 0.0022 * gau(X, 0.014) * gau(y - 0.0975, 0.0034); // pli sous la lèvre
+  z += 0.0068 * gau(X, 0.021) * gau(y - 0.0825, 0.0115); // menton rond
+  r += 0.0095 * gau(X - 0.068, 0.024) * gau(y - 0.11, 0.024); // mâchoire plus large
+  r += 0.0055 * gau(X - 0.045, 0.022) * gau(y - 0.083, 0.013);
+  return [z, r];
+}
+// teinte par sommet (multiplie la couleur de peau)
+function faceTint(x, y) {
+  const X = Math.abs(x), c = [1, 1, 1], mix = (k, r, g, b) => { c[0] *= 1 + (r - 1) * k; c[1] *= 1 + (g - 1) * k; c[2] *= 1 + (b - 1) * k; };
+  mix(gau(X - 0.056, 0.016) * gau(y - 0.15, 0.012) * 0.75, 1, 0.8, 0.77); // joues rosées
+  mix(gau(X, 0.011) * gau(y - 0.153, 0.007) * 0.45, 1, 0.85, 0.81); // bout du nez
+  mix(Math.exp(-Math.pow((X - EYE.x) / 0.028, 4) - Math.pow((y - EYE.y - 0.008) / 0.016, 4)) * 0.7, 0.93, 0.86, 0.84); // paupières
+  const m = y - 6.5 * X * X;
+  const up = 0.1205 - 0.0022 * gau(X, 0.003), lo = 0.1015 + 6 * X * X;
+  mix(sst(up + 0.0014, up - 0.0006, m) * sst(lo - 0.0014, lo + 0.0006, m) * sst(0.025, 0.0215, X), 0.9, 0.6, 0.56); // lèvres
+  mix(sst(0.0245, 0.0205, X) * gau(m - 0.1118, 0.0013), 0.42, 0.24, 0.23); // fente
+  mix(gau(X - 0.0066, 0.0024) * gau(y - 0.1428, 0.002) * 0.7, 0.5, 0.34, 0.31); // narines
+  mix(gau(X, 0.013) * gau(y - 0.0972, 0.0028) * 0.25, 0.82, 0.72, 0.7);
+  return c;
+}
+function faceGeo() {
+  return geo('sqface', () => {
+    const nu = 52, AM = 1.75, rows = [];
+    for (let y = 0.29; y > 0.058;) { rows.push(y); y -= 0.0024 + 0.0018 * sst(0.11, 0.17, y) + 0.0012 * sst(0.086, 0.07, y) + 0.0034 * sst(0.225, 0.26, y); }
+    const nv = rows.length, L = [], A = [];
+    for (let i = 0; i <= nu; i++) { const q = i / nu * 2 - 1; A.push(AM * (0.5 * q + 0.5 * q * q * q)); }
+    // surface de départ : tête du mannequin, adoucie pour effacer ses facettes
+    const low = (a) => 0.06 + 0.032 * sst(0.75, 1.5, Math.abs(a)); // bas du visage : menton puis ligne de mâchoire
+    const yAt = (j, a) => (rows[j] >= 0.125 ? rows[j] : low(a) + (rows[j] - 0.058) * (0.125 - low(a)) / 0.067);
+    for (let j = 0; j < nv; j++) { L.push([]); for (let i = 0; i <= nu; i++) {
+      const y = Math.max(0.073, yAt(j, A[i])), o = new THREE.Vector3(0, y, SQ_HC.z), h = sqCast('head', o, new THREE.Vector3(Math.sin(A[i]), 0, -Math.cos(A[i])));
+      L[j].push(h ? h.distanceTo(o) : 0.085);
+    } }
+    const B0 = L.map((r) => r.slice());
+    for (let k = 0; k < 36; k++) { const S = L.map((r) => r.slice());
+      for (let j = 1; j < nv - 1; j++) for (let i = 1; i < nu; i++) L[j][i] = (S[j][i] * 2 + S[j - 1][i] + S[j + 1][i] + S[j][i - 1] + S[j][i + 1]) / 6; }
+    const pos = [], col = [], idx = [];
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const jj = Math.min(j, nv - 1), a = A[i], y = yAt(jj, a), sn = Math.sin(a), cs = Math.cos(a);
+      const edge = sst(0, 0.1, 1 - Math.abs(a) / AM) * sst(0.29, 0.262, y); // raccord avec le crâne
+      let l = B0[jj][i] + (L[jj][i] - B0[jj][i]) * edge;
+      const x0 = l * sn, rel = cs > -0.1 ? faceRelief(x0, y) : [0, 0];
+      const jaw = sst(low(a) + 0.02, low(a), y);
+      l += rel[1] * edge + 0.0008;
+      const chin = sst(1.35, 0.7, Math.abs(a));
+      l *= 1 - 0.13 * jaw * jaw * chin; // arrondi sous le menton et la mâchoire
+      let x = l * sn, z = SQ_HC.z - l * cs - rel[0] * edge * (1 - 0.6 * jaw), yy = y;
+      if (i === 0 || i === nu || j === 0) { x -= sn * 0.004; z += cs * 0.004; }
+      if (j === nv) { const q = 0.06 + 0.36 * chin; x *= 1 - q; z = SQ_HC.z + (z - SQ_HC.z) * (1 - q * 1.15); yy = y + 0.004 * chin; } // dessous du menton
+      const c = faceTint(x0, y); pos.push(x, yy, z); col.push(1 + (c[0] - 1) * edge, 1 + (c[1] - 1) * edge, 1 + (c[2] - 1) * edge);
+    }
+    const w = nu + 1;
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * w + i, b = a + w; idx.push(a, b + 1, a + 1, a, b, b + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  });
+}
+// z du visage sculpté (repli : la tête) et distance de la peau dans la direction a
+const FZ = { w: 168, h: 196, x0: -0.105, y0: 0.055, d: 0.00125, a: null };
+function faceZ(x, y) {
+  if (!FZ.a) {
+    const g = faceGeo(), A = g.attributes.position, X = g.index, T = [], Z = FZ.a = new Float32Array(FZ.w * FZ.h).fill(NaN);
+    for (let k = 0; k < X.count; k += 3) {
+      const t = [0, 1, 2].map((c) => new THREE.Vector3().fromBufferAttribute(A, X.getX(k + c))); T.push(t);
+      const gx = t.map((v) => (v.x - FZ.x0) / FZ.d), gy = t.map((v) => (v.y - FZ.y0) / FZ.d), D = (gy[1] - gy[2]) * (gx[0] - gx[2]) + (gx[2] - gx[1]) * (gy[0] - gy[2]);
+      if (Math.abs(D) < 1e-9) continue;
+      for (let j = Math.max(0, Math.ceil(Math.min(...gy))); j <= Math.min(FZ.h - 1, Math.max(...gy)); j++) for (let i = Math.max(0, Math.ceil(Math.min(...gx))); i <= Math.min(FZ.w - 1, Math.max(...gx)); i++) {
+        const u = ((gy[1] - gy[2]) * (i - gx[2]) + (gx[2] - gx[1]) * (j - gy[2])) / D, v = ((gy[2] - gy[0]) * (i - gx[2]) + (gx[0] - gx[2]) * (j - gy[2])) / D, w = 1 - u - v;
+        if (u < -1e-6 || v < -1e-6 || w < -1e-6) continue;
+        const z = u * t[0].z + v * t[1].z + w * t[2].z, q = j * FZ.w + i; if (!(Z[q] <= z)) Z[q] = z;
+      }
+    }
+    SQ_TRI.set('face', T);
+  }
+  const i = Math.min(FZ.w - 2, Math.max(0, (x - FZ.x0) / FZ.d)), j = Math.min(FZ.h - 2, Math.max(0, (y - FZ.y0) / FZ.d)), I = Math.floor(i), J = Math.floor(j), q = J * FZ.w + I, Z = FZ.a;
+  const z = (Z[q] * (1 - i + I) + Z[q + 1] * (i - I)) * (1 - j + J) + (Z[q + FZ.w] * (1 - i + I) + Z[q + FZ.w + 1] * (i - I)) * (j - J);
+  return Number.isNaN(z) ? sqZ('head', x, y) : z;
+}
+const IRIS = [0x2f8fe0, 0x8a4f24, 0x35a867, 0x5f7fd0, 0xc07a1e];
+// --- Yeux en amande, plaqués sur le visage : blanc ombré sous la paupière, iris dégradé,
+// pupille, reflets, trait de cils en virgule. Tout est découpé dans la forme de l'œil,
+// donc rien ne dépasse et le regard reste lisible de loin.
+const EYE_W = 0.0262, EYE_U = 0.0195, EYE_L = 0.0138;
+// bords de l'œil à l'abscisse q (-1 = coin interne, 1 = coin externe)
+const eyeTilt = (q) => EYE.y + 0.0022 * q;
+const eyeTop = (q) => eyeTilt(q) + EYE_U * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(q + 0.06) / (q > -0.06 ? 1.06 : 0.94), 2.3)), 0.8);
+const eyeLow = (q) => eyeTilt(q) - EYE_L * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(q - 0.1) / (q > 0.1 ? 0.9 : 1.1), 2.2)), 0.85);
+// point de l'œil posé sur le visage, légèrement bombé
+function eyePt(sx, q, y, off) {
+  const x = EYE.x + q * EYE_W, d = Math.min(1, q * q * 0.8 + ((y - EYE.y) / 0.02) ** 2 * 0.5);
+  return [sx * x, y, faceZ(sx * x, y) - off - 0.0026 * (1 - d)];
+}
+// surface (u, v) ∈ [0, 1]² avec teinte éventuelle ; sx retourne les faces pour l'œil gauche
+function eyeSheet(key, sx, nu, nv, f, tint) {
+  return geo(`eye${key}${sx}`, () => {
+    const pos = [], col = [], idx = [], w = nu + 1;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = i / nu, v = j / nv; pos.push(...f(u, v)); if (tint) { const t = tint(u, v); col.push(t[0], t[1], t[2]); } }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * w + i, b = a + w; if (sx > 0) idx.push(a, b, b + 1, a, b + 1, a + 1); else idx.push(a, b + 1, b, a, a + 1, b + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    if (tint) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx); g.computeVertexNormals(); return g;
+  });
+}
+// disque (iris, pupille, reflet) rogné par les paupières
+function eyeDisc(key, sx, cx, cy, r, off, tint, clipTop = 0.0012) {
+  return eyeSheet(key, sx, 28, 6, (u, v) => {
+    const a = u * Math.PI * 2, x = cx + Math.cos(a) * r * v * -1, q = Math.max(-0.98, Math.min(0.98, x / EYE_W));
+    const y = Math.max(eyeLow(q) + 0.0004, Math.min(eyeTop(q) - clipTop, cy + Math.sin(a) * r * v));
+    return eyePt(sx, q, y, off);
+  }, tint);
+}
+function buildEyes(head, s, skinTone) {
+  const id = [...(s.name || '')].reduce((n, c) => n + c.charCodeAt(0), 0), ec = new THREE.Color(s.eyes || IRIS[id % IRIS.length]);
+  const DS = THREE.DoubleSide, white = mat(0xffffff, { roughness: 0.35, vertexColors: true, emissive: 0x8a8f98, emissiveIntensity: 0.35, side: DS });
+  const iris = mat(ec.getHex(), { roughness: 0.2, vertexColors: true, emissive: ec.getHex(), emissiveIntensity: 0.3, side: DS });
+  const pupil = mat(0x06060a, { roughness: 0.2, side: DS }), shine = mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.9, side: DS });
+  const lash = mat(0x140d0b, { roughness: 0.9, side: DS }), soft = mat(skinTone(0x4a1a12, 0.5), { roughness: 0.7, side: DS });
+  const brow = mat(s.brows || s.hair || 0x2f2318, { roughness: 0.95, side: DS });
+  const IX = -0.0012, IY = EYE.y + 0.0022, IR = 0.0158;
+  // visage animé : paupières (clignement) et sourcils mobiles, pilotés par animFace
+  const F = head.userData.face = { lids: [], brows: [] };
+  const lidM = mat(skinTone(0x000000, 0), { roughness: 0.6, side: DS }), PIV = EYE.y + EYE_U + 0.004;
+  for (const sx of [-1, 1]) {
+    const lg = eyeSheet('lid', sx, 20, 6, (u, v) => { const q = Math.max(-1, Math.min(1, -1.05 + u * 2.1)); const yT = eyeTop(q) + 0.002, yL = eyeLow(q) - 0.0015; const pt = eyePt(sx, q, yT + (yL - yT) * v, 0.0042); return [pt[0], pt[1] - PIV, pt[2]]; });
+    const lid = new THREE.Group(); lid.position.y = PIV; lid.visible = false; head.add(lid); part(lid, lg, lidM, 0, 0, 0); F.lids.push(lid);
+  }
+  for (const sx of [-1, 1]) {
+    part(head, eyeSheet('white', sx, 24, 8, (u, v) => { const q = u * 2 - 1; return eyePt(sx, q, eyeLow(q) + (eyeTop(q) - eyeLow(q)) * v, 0.0012); },
+      (u, v) => { const k = 1 - 0.36 * sst(0.62, 1, v) - 0.12 * Math.abs(u * 2 - 1) ** 3; return [k, k * 0.985, k * 1.0]; }), white, 0, 0, 0);
+    part(head, eyeDisc('iris', sx, IX, IY, IR, 0.0019, (u, v) => { const down = -Math.sin(u * Math.PI * 2), k = v > 0.86 ? 0.22 : (0.72 + 0.5 * v * Math.max(0, down) - 0.28 * Math.max(0, -down)) * (0.8 + 0.3 * v); return [k, k, k]; }), iris, 0, 0, 0);
+    part(head, eyeDisc('pupil', sx, IX, IY, 0.0062, 0.0024), pupil, 0, 0, 0);
+    part(head, eyeDisc('shine' + sx, sx, IX - sx * 0.0048, IY + 0.0046, 0.0034, 0.0029, null, 0.002), shine, 0, 0, 0);
+    part(head, eyeDisc('shineb' + sx, sx, IX + sx * 0.0046, IY - 0.0052, 0.0016, 0.0029), shine, 0, 0, 0);
+    // trait de cils : fin au coin interne, épais et relevé en virgule au coin externe
+    part(head, eyeSheet('lash', sx, 24, 2, (u, v) => {
+      const q = -1.02 + u * 2.2, e = Math.max(0, q - 1), qq = Math.min(q, 1), th = (0.0012 + 0.0032 * sst(-1, 0.5, q)) * (1 - sst(1, 1.18, q) * 0.9);
+      return eyePt(sx, q, eyeTop(Math.max(-1, qq)) + e * 0.02 - 0.0012 + th * v, 0.0034);
+    }), lash, 0, 0, 0);
+    part(head, eyeSheet('lashlow', sx, 18, 1, (u, v) => { const q = -0.75 + u * 1.75; return eyePt(sx, q, eyeLow(q) - 0.0009 + 0.0013 * v, 0.0024); }), soft, 0, 0, 0);
+    part(head, eyeSheet('fold', sx, 20, 1, (u, v) => { const q = -0.85 + u * 1.9; return eyePt(sx, q, eyeTop(Math.max(-1, Math.min(1, q * 0.94))) + 0.0052 + 0.0011 * Math.sin(u * Math.PI) * v, 0.0008); }), soft, 0, 0, 0); // pli de la paupière
+    const browM = part(head, sqGrid('brow' + sx, 18, 3, (u, v, rim) => { // sourcil : plein près du nez, effilé vers la tempe
+      const q = sx > 0 ? u : 1 - u, x = sx * (0.0135 + q * 0.0535), th = 0.0068 * (1 - 0.72 * Math.pow(q, 2)) * Math.sqrt(sst(-0.15, 0.16, q));
+      const y = 0.2305 + 0.0078 * Math.sin(Math.min(1, q * 1.15) * Math.PI * 0.66) - 0.0075 * sst(0.55, 1, q) + (v * 2 - 1) * th;
+      return [x, y, faceZ(x, y) + (rim ? 0.003 : -0.0036)];
+    }), brow, 0, 0, 0);
+    browM.userData.base = { x: browM.position.x, y: browM.position.y, sx }; F.brows.push(browM);
+  }
+}
+function buildFace(head, s) {
+  const skin = mat(s.skin, { roughness: 0.55 }), base = new THREE.Color(s.skin);
+  const tone = (c, k) => mat(base.clone().lerp(new THREE.Color(c), k).getHex(), { roughness: 0.55 });
+  part(head, faceGeo(), mat(s.skin, { roughness: 0.55, vertexColors: true, side: THREE.DoubleSide }), 0, 0, 0);
+  faceZ(0, 0.2); // prépare la surface pour les accessoires
+  for (const sx of [-1, 1]) { // oreilles : pavillon, creux, lobe
+    const e = new THREE.Group(); e.position.set(sx * 0.099, 0.183, -0.004); e.rotation.set(-0.12, sx * 0.45, sx * -0.1); head.add(e);
+    part(e, SPHERE_LO, skin, 0, 0.003, 0, 0.0095, 0.031, 0.0205);
+    part(e, SPHERE_LO, tone(0x7a2a1a, 0.3), sx * 0.0055, 0.004, -0.002, 0.005, 0.02, 0.0115);
+    part(e, SPHERE_LO, skin, 0, -0.021, -0.004, 0.008, 0.011, 0.0105);
+  }
+  if (s.extra === 'shades' || s.extra === 'visor') return; // yeux cachés
+  buildEyes(head, s, (c, k) => base.clone().lerp(new THREE.Color(c), k).getHex());
+}
+const SPHERE_LO = new THREE.SphereGeometry(1, 12, 8);
+
+// --- Vêtements communs : ceinture, col, fermeture, poches, manchettes, genouillères, baskets
+function buildOutfit(s, P) {
+  const { torso, hipL, hipR, kneeL, kneeR, elL, elR } = P;
+  const shade = (c, k) => new THREE.Color(c).lerp(new THREE.Color(k < 0 ? 0x05050a : 0xffffff), Math.abs(k)).getHex();
+  const trim = mat(shade(s.shirt, new THREE.Color(s.shirt).getHSL({}).l < 0.16 ? 0.025 : -0.42), { roughness: 0.8 }), seam = mat(shade(s.pants, new THREE.Color(s.pants).getHSL({}).l < 0.16 ? 0.025 : -0.35), { roughness: 0.9 });
+  const belt = mat(s.accent !== undefined && s.accent !== s.shirt ? s.accent : 0x1a1a22, { roughness: 0.6 }), metal = mat(0xc0c8d0, { metalness: 0.7, roughness: 0.35 });
+  const sole = mat(s.shoes !== undefined ? s.shoes : 0xd8d4c8, { roughness: 0.7 }), shoeTop = mat(s.shoes !== undefined ? s.shoes : 0x3a3a4a, { roughness: 0.5 });
+  part(torso, sqBand('torso', 0.052, 0.1, 0.009), belt, 0, 0, 0);
+  sqOn(torso, 'torso', 0.06, 0.052, 0.034, 0, 0.076, metal, 0.01); // boucle
+  part(torso, sqBand('torso', 0.752, 0.79, 0.009), trim, 0, 0, 0); // col
+  const abs = !s.outfit && s.style !== 'astro' && s.style !== 'knight';
+  if (abs) part(torso, absGeo(), mat(s.shirt, { roughness: 0.85, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 0, 0, 0); // abdos
+  if (s.outfit) buildShadowOutfit(s, torso);
+  else if (s.extra === 'tiger') { // rayures de tigre
+    const st = mat(0x241009, { roughness: 0.7 });
+    [[-0.1, 0.22, 0.14], [0.1, 0.22, 0.14], [-0.045, 0.34, 0.18], [0.05, 0.4, 0.17], [-0.14, 0.46, 0.14], [0.14, 0.5, 0.14]].forEach(([x, y, h], i) => { for (const d of [-1, 1]) part(torso, sqTorsoPatch('tig' + i, y - h / 2, y + h / 2, (v) => x + Math.sin(v * 5) * 0.01, (v) => 0.004 + Math.sin(v * Math.PI) * 0.016, 0.005, d), st, 0, 0, 0); });
+  } else {
+    part(torso, abs ? sqTorsoPatch('zipc', 0.5, 0.74, () => 0, () => 0.008, 0.005, -1, 2, 8) : sqTorsoPatch('zip', 0.1, 0.74, () => 0, () => 0.008, 0.005, -1, 2, 18), trim, 0, 0, 0); // fermeture (courte sur les abdos)
+  }
+  for (const [el, b] of [[elL, 'fore_L'], [elR, 'fore_R']]) part(el, sqBand(b, -0.272, -0.235, 0.008), trim, 0, 0, 0); // manchettes
+  for (const [hip, b, sx] of [[hipL, 'hip_L', -1], [hipR, 'hip_R', 1]]) { // poches cargo
+    const h = sqCast(b, new THREE.Vector3(0, -0.2, 0), new THREE.Vector3(sx, 0, 0)), x = h ? h.x : sx * 0.08;
+    rbox(hip, 0.034, 0.13, 0.1, x, -0.2, 0, seam, 0.014); rbox(hip, 0.042, 0.032, 0.106, x, -0.15, 0, seam, 0.012);
+  }
+  for (const [kn, b, sx] of [[kneeL, 'knee_L', -1], [kneeR, 'knee_R', 1]]) {
+    sqOn(kn, b, 0.085, 0.1, 0.03, 0, -0.035, seam, 0.014); // genouillère
+    part(kn, sqBand(b, -0.524, -0.498, 0.007), sole, 0, 0, 0); // semelle
+    part(kn, sqBand(b, -0.41, -0.375, 0.011), shoeTop, 0, 0, 0); // tige
+    for (const z of [-0.075, -0.1, -0.125]) { const h = sqCast(b, new THREE.Vector3(sx * 0.02, -0.5, z), new THREE.Vector3(0, 1, 0)); if (h && h.y < -0.36) rbox(kn, 0.046, 0.009, 0.013, sx * 0.02, h.y, z, sole, 0.004); } // lacets
+  }
+}
+// Abdos : plaque sculptée sur le ventre, sous le haut moulant : six blocs bombés,
+// ligne blanche au centre, sillons en V vers les hanches ; creux assombris par sommet
+function absHeight(x, y) {
+  const X = Math.abs(x), out = 0.071 - 0.02 * sst(0.25, 0.15, y); // bord extérieur, resserré vers le bas
+  const col = sst(0.006, 0.0125, X) * sst(out + 0.009, out - 0.005, X);
+  let row = sst(0.15, 0.185, y) * sst(0.462, 0.44, y);
+  for (const g of [0.285, 0.372]) row *= sst(0.003, 0.012, Math.abs(y - g + 0.012 * X / 0.07));
+  const dome = 0.75 + 0.25 * Math.cos(Math.min(1, Math.abs(X - 0.04) / 0.036) * Math.PI / 2);
+  return col * row * dome;
+}
+function absGeo() {
+  return geo('sqabs', () => {
+    const nu = 30, nv = 44, x0 = -0.14, x1 = 0.14, y0 = 0.1, y1 = 0.53, pos = [], col = [], idx = [], w = nu + 3;
+    for (let j = -1; j <= nv + 1; j++) for (let i = -1; i <= nu + 1; i++) {
+      const rim = i < 0 || j < 0 || i > nu || j > nv, u = Math.min(1, Math.max(0, i / nu)), v = Math.min(1, Math.max(0, j / nv));
+      const x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * v, X = Math.abs(x), h = absHeight(x, y);
+      const fade = sst(0, 0.22, Math.min(u, 1 - u)) * sst(0, 0.12, Math.min(v, 1 - v)); // se fond dans le torse au bord
+      const zone = Math.exp(-Math.pow(X / 0.078, 6)) * sst(0.15, 0.19, y) * sst(0.475, 0.445, y); // autour des blocs
+      const vl = gau(X - 0.064 - 0.11 * sst(0.25, 0.12, y) * (0.25 - Math.min(0.25, y)), 0.006) * sst(0.11, 0.15, y) * sst(0.26, 0.2, y); // sillons en V
+      pos.push(x, y, sqZ('torso', x, y) - (rim ? -0.004 : (0.0012 + 0.0085 * h - 0.0012 * vl) * fade));
+      const k = 1 - fade * (0.26 * (1 - h) * zone + 0.12 * vl) + 0.06 * h;
+      col.push(k, k, k);
+    }
+    for (let j = 0; j < nv + 2; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i, b = a + w; idx.push(a, b, b + 1, a, b + 1, a + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  });
+}
+// Tenues de l'Ombre : costume, gilet tactique ou uniforme d'officier sur le mannequin
+function buildShadowOutfit(s, torso) {
+  const black = mat(0x08080b, { roughness: 0.5 }), white = mat(0xeef0f4, { roughness: 0.6 }), gold = mat(0xc9a227, { metalness: 0.65, roughness: 0.3 });
+  const red = mat(0xc0141e, { roughness: 0.4, emissive: 0x5a0008, emissiveIntensity: 0.35 }), vest = mat(0x2b2f36, { roughness: 0.8 });
+  if (s.outfit === 'suit') {
+    part(torso, sqTorsoPatch('plastron', 0.47, 0.75, () => 0, (v) => 0.006 + v * 0.055, 0.004), white, 0, 0, 0);
+    part(torso, sqTorsoPatch('cravate', 0.46, 0.75, () => 0, (v) => (v < 0.12 ? 0.004 + v * 0.14 : v > 0.9 ? 0.022 : 0.02 - v * 0.008), 0.01), black, 0, 0, 0);
+    for (const y of [0.28, 0.38]) sqOn(torso, 'torso', 0.018, 0.018, 0.016, 0, y, black, 0.008);
+  } else if (s.outfit === 'tactical') {
+    part(torso, sqBand('torso', 0.22, 0.44, 0.024, 5), vest, 0, 0, 0); // gilet
+    for (const d of [-1, 1]) part(torso, sqTorsoPatch('plaque', 0.42, 0.68, () => 0, (v) => 0.15 - v * 0.03, 0.026, d, 10), vest, 0, 0, 0);
+    for (const x of [-0.09, 0, 0.09]) sqOn(torso, 'torso', 0.065, 0.1, 0.085, x, 0.3, black, 0.014); // chargeurs
+  } else {
+    for (const sx of [-1, 1]) for (const y of [0.28, 0.38, 0.48, 0.58]) sqOn(torso, 'torso', 0.02, 0.02, 0.016, sx * 0.055, y, gold, 0.009); // boutons
+    part(torso, sqTorsoPatch('echarpe', 0.11, 0.72, (v) => -0.1 + v * 0.22, () => 0.026, 0.007, -1, 4, 20), red, 0, 0, 0); // écharpe
+  }
+  sqOn(torso, 'torso', 0.045, 0.045, 0.016, 0.1, s.outfit === 'officer' ? 0.6 : 0.56, red, 0.02); // insigne
+}
+export function makeCharMesh(cos) {
+  const s = cos.skinDef || SKINS[cos.skin] || SKINS.recrue;
+  const pv = SQUELETTE.pivots, at = (grp, v) => { grp.position.set(v[0], v[1], v[2]); return grp; };
+  const armored = s.style === 'astro' || s.style === 'knight';
+  // double face : l'intérieur d'un membre reste plein là où une articulation s'ouvre en se pliant
+  const body = (c, roughness) => mat(c, { roughness, side: THREE.DoubleSide });
+  const M = {
+    shirt: body(s.shirt, 0.85),
+    pants: body(s.pants, 0.9),
+    skin: body(s.skin, 0.55),
+    hand: s.gloves !== undefined ? body(s.gloves, 0.45) : armored ? body(0xdfe4ee, 0.5) : body(s.skin, 0.55),
+    shoe: body(s.shoes !== undefined ? s.shoes : 0x23232f, 0.4),
+  };
   const g = new THREE.Group();
   const hipL = at(new THREE.Group(), pv.hipL), hipR = at(new THREE.Group(), pv.hipR);
   const kneeL = at(new THREE.Group(), pv.kneeL), kneeR = at(new THREE.Group(), pv.kneeR);
   hipL.add(kneeL); hipR.add(kneeR);
-  const torso = new THREE.Group(); torso.position.y = KAIA.torsoY;
+  const torso = new THREE.Group(); torso.position.y = SQUELETTE.torsoY;
   const head = at(new THREE.Group(), pv.head); torso.add(head);
   const shL = at(new THREE.Group(), pv.shL), shR = at(new THREE.Group(), pv.shR);
   const elL = at(new THREE.Group(), pv.elL), elR = at(new THREE.Group(), pv.elR);
   shL.add(elL); shR.add(elR); torso.add(shL, shR);
-  kaiaFill(torso, 'torso'); kaiaFill(head, 'head');
-  kaiaFill(hipL, 'hip_L'); kaiaFill(hipR, 'hip_R'); kaiaFill(kneeL, 'knee_L'); kaiaFill(kneeR, 'knee_R');
-  kaiaFill(shL, 'arm_L'); kaiaFill(shR, 'arm_R'); kaiaFill(elL, 'fore_L'); kaiaFill(elR, 'fore_R');
-  // sac à dos : prévu pour le torse large du perso procédural, on l'aplatit pour le buste fin de Kaia
-  const pack = new THREE.Group(); pack.scale.z = 0.7; torso.add(pack); buildBackpack(pack, cos.backpack);
-  const hand = new THREE.Group(); hand.position.set(pv.hand[0], pv.hand[1], pv.hand[2]); hand.rotation.x = -Math.PI / 2; elR.add(hand);
+  sqFill(torso, 'torso', M); sqFill(head, 'head', M);
+  sqFill(hipL, 'hip_L', M); sqFill(hipR, 'hip_R', M); sqFill(kneeL, 'knee_L', M); sqFill(kneeR, 'knee_R', M);
+  sqFill(shL, 'arm_L', M); sqFill(shR, 'arm_R', M); sqFill(elL, 'fore_L', M); sqFill(elR, 'fore_R', M);
+  // coiffe et accessoires du skin : dessinés pour une tête de 0,4 × 0,5 × 0,42 m,
+  // ramenés à la boîte de la tête du mannequin
+  const H = SQUELETTE.head, wear = new THREE.Group();
+  wear.position.set(0, H.chin, H.z); wear.scale.set(H.w / 0.4, (H.top - H.chin) / 0.5, H.d / 0.42);
+  head.add(wear); buildHead(wear, s, head);
+  head.position.y -= 0.007;
+  part(torso, loftGeo('cou', [[0, 0.062, 0.05, 0.06], [0.07, 0.052, 0.04, 0.05], [0.11, 0.04, 0.03, 0.03]], 2, 16, 2), M.skin, 0, 0.745, sqNeckZ());
+  head.scale.setScalar(1.12); // tête un peu plus présente, centrée sur sa zone de touche
+  buildOutfit(s, { torso, hipL, hipR, kneeL, kneeR, elL, elR });
+  if (s.extra === 'scarf') { // écharpe autour du cou + pan sur la poitrine
+    const sc = mat(s.accent || 0xd94848);
+    cyl(torso, 0.085, 0.105, 0.08, 0, 0.72, 0.01, sc, 16).scale.z = 1.1;
+    rbox(torso, 0.07, 0.2, 0.035, 0.06, 0.6, -0.11, sc, 0.015).rotation.x = -0.12;
+  }
+  // sac à dos : prévu pour le buste large de l'ancien perso, resserré pour le mannequin
+  const pack = new THREE.Group(); pack.scale.set(0.75, 1, 0.85); pack.position.z = -0.01; torso.add(pack);
+  buildBackpack(pack, cos.backpack);
+  const hand = at(new THREE.Group(), pv.hand); hand.rotation.x = -Math.PI / 2; elR.add(hand);
   g.add(hipL, hipR, torso);
   const glider = makeParachute(cos.glider); glider.visible = false; g.add(glider);
+  g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
   return { group: g, hipL, hipR, kneeL, kneeR, torso, head, shL, shR, elL, elR, hand, glider };
 }
 // ---------------------------------------------------------------------------
 // TENUES DE L'OMBRE (déguisement en partie, via les cabines téléphoniques, et
-// uniformes des hommes de main) : trois modèles complets posés sur le squelette
-// du perso, qui suivent donc toutes les animations.
+// uniformes des hommes de main) : teintes et coiffes appliquées au mannequin commun.
 export const SHADOW_OUTFITS = {
   agent: { name: 'Agent de l’Ombre', outfit: 'suit', shirt: 0x17181f, pants: 0x121319, skin: 0xb07a52, hat: 0x0e0e13, shoes: 0x0a0a0c, gloves: 0x0c0c10, style: 'fedora', extra: 'shades', accent: 0x0c0c10 },
   garde: { name: 'Garde de l’Ombre', outfit: 'tactical', shirt: 0x1d2026, pants: 0x181b20, skin: 0xb07a52, hat: 0x121418, shoes: 0x141518, gloves: 0x101114, style: 'balaclava', accent: 0x101114 },
   officier: { name: 'Officier de l’Ombre', outfit: 'officer', shirt: 0x101015, pants: 0x0f0f14, skin: 0xc58c64, hat: 0x0d0d12, shoes: 0x060608, gloves: 0x0b0b0e, style: 'peaked', extra: 'shades', accent: 0xc9a227 },
 };
 export const SHADOW_OUTFIT_IDS = Object.keys(SHADOW_OUTFITS);
-function buildShadowOutfit(s, torso, head, shL, shR, hipL, hipR, kneeL, kneeR) {
-  const jacket = mat(s.shirt, { roughness: 0.6 });
-  const black = mat(0x08080b, { roughness: 0.5 });
-  const red = mat(0xc0141e, { roughness: 0.4, emissive: 0x5a0008, emissiveIntensity: 0.35 });
-  const gold = mat(0xc9a227, { metalness: 0.65, roughness: 0.3 });
-  const white = mat(0xeef0f4, { roughness: 0.6 });
-  const steel = mat(0x8d949e, { metalness: 0.7, roughness: 0.35 });
-  // insigne de l'Ombre : disque rouge cerclé, motif sombre au centre
-  const insignia = (x, y, k = 1) => {
-    onChest(torso, 0.075 * k, 0.075 * k, 0.014, x, y, red, 0.035 * k);
-    onChest(torso, 0.035 * k, 0.035 * k, 0.02, x, y, black, 0.017 * k);
-  };
-  // chaussures de ville / rangers : on recouvre la basket par une coque lisse
-  const shoeOver = (m, k = 1) => { for (const kn of [kneeL, kneeR]) { rbox(kn, 0.17, 0.11 * k, 0.32, 0, -0.39 + (k - 1) * 0.04, 0.06, m, 0.05); rbox(kn, 0.18, 0.03, 0.33, 0, -0.445, 0.06, black, 0.012); } };
-  if (s.outfit === 'suit') {
-    // costume noir ajusté : revers, chemise blanche, cravate, pochette, oreillette
-    onChest(torso, 0.14, 0.28, 0.014, 0, 0.6, white, 0.02);                       // plastron de chemise
-    onChest(torso, 0.045, 0.27, 0.022, 0, 0.53, black, 0.015);                    // cravate
-    onChest(torso, 0.06, 0.045, 0.026, 0, 0.68, black, 0.015);                    // nœud
-    for (const sx of [-1, 1]) { const l = onChest(torso, 0.075, 0.3, 0.02, sx * 0.105, 0.56, mat(0x0d0d12, { roughness: 0.35 }), 0.012); l.rotation.z = sx * 0.32; } // revers satinés
-    for (const y of [0.33, 0.41]) sph(torso, 0.016, 0, y, chestFront(0, y) - 0.012, black); // boutons
-    onChest(torso, 0.07, 0.03, 0.018, -0.17, 0.585, white, 0.008);                // pochette
-    insignia(0.17, 0.6, 0.8);
-    // pans de la veste qui descendent sur les hanches
-    const hem = cyl(torso, 0.262, 0.29, 0.2, 0, 0.13, 0.005, jacket, 22); hem.scale.z = 0.66;
-    // oreillette et son fil spiralé vers le col
-    sph(head, 0.032, -0.205, 0.23, 0.02, black);
-    limb(head, 0.007, 0.007, 0.22, -0.2, 0.13, 0.06, mat(0xd8dde4, { roughness: 0.3 })).rotation.x = 0.2;
-    shoeOver(mat(0x060607, { metalness: 0.2, roughness: 0.18 })); // richelieus vernis
-    for (const sh of [shL, shR]) { const el = sh.children.find((c) => c.isGroup); if (el) cyl(el, 0.07, 0.068, 0.04, 0, -0.235, 0, white, 12); } // manchettes de chemise
-  } else if (s.outfit === 'tactical') {
-    // gilet pare-balles à plaques, porte-chargeurs, radio, brassard rouge, rangers
-    const vest = mat(0x2a2e35, { roughness: 0.85 });
-    onChest(torso, 0.46, 0.36, 0.06, 0, 0.5, vest, 0.04);                          // plaque avant
-    rbox(torso, 0.46, 0.38, 0.07, 0, 0.5, 0.175, vest, 0.04);                      // plaque arrière
-    for (const sx of [-1, 1]) rbox(torso, 0.06, 0.4, 0.34, sx * 0.25, 0.5, 0.0, vest, 0.02); // flancs
-    for (const sx of [-1, 1]) rbox(torso, 0.09, 0.04, 0.36, sx * 0.17, 0.72, 0.0, vest, 0.015); // bretelles
-    for (const x of [-0.13, 0, 0.13]) { onChest(torso, 0.1, 0.13, 0.05, x, 0.38, mat(0x23262c, { roughness: 0.9 }), 0.02); onChest(torso, 0.1, 0.03, 0.06, x, 0.45, black, 0.01); } // porte-chargeurs
-    onChest(torso, 0.07, 0.12, 0.05, 0.16, 0.61, black, 0.015);                    // radio
-    limb(torso, 0.008, 0.008, 0.16, 0.18, 0.72, -0.15, black).rotation.z = 0.3;    // antenne
-    insignia(-0.14, 0.6, 0.85);
-    for (const sh of [shL]) cyl(sh, 0.098, 0.098, 0.08, 0, -0.16, 0, red, 14);     // brassard
-    for (const sh of [shL, shR]) sph(sh, 0.1, 0, -0.02, 0, vest, 1.15, 0.75, 1.15); // épaulières
-    for (const kn of [kneeL, kneeR]) rbox(kn, 0.16, 0.15, 0.07, 0, -0.01, -0.09, mat(0x2a2e35, { roughness: 0.7 }), 0.03).rotation.x = -0.1; // genouillères renforcées
-    rbox(hipR, 0.08, 0.2, 0.13, 0.11, -0.12, 0.0, black, 0.025);                    // holster de cuisse
-    for (const y of [-0.08, -0.2]) cyl(hipR, 0.135, 0.135, 0.025, 0, y, 0, black, 14);
-    shoeOver(mat(0x141518, { roughness: 0.7 }), 1.6);                                // rangers montantes
-  } else if (s.outfit === 'officer') {
-    // long manteau croisé à boutons dorés, épaulettes à franges, ceinturon, écharpe rouge
-    const coat = jacket;
-    for (const sx of [-1, 1]) for (const y of [0.36, 0.46, 0.56]) sph(torso, 0.017, sx * 0.09, y, chestFront(sx * 0.09, y) - 0.012, gold); // double rangée
-    for (const sx of [-1, 1]) { const l = onChest(torso, 0.08, 0.2, 0.02, sx * 0.12, 0.64, mat(0x18181f, { roughness: 0.4 }), 0.012); l.rotation.z = sx * 0.4; } // revers
-    const sash = onChest(torso, 0.07, 0.62, 0.02, 0.02, 0.48, red, 0.012); sash.rotation.z = 0.62; // écharpe en diagonale
-    cyl(torso, 0.27, 0.27, 0.07, 0, 0.21, 0, black, 22).scale.z = 0.66;            // ceinturon
-    rbox(torso, 0.1, 0.075, 0.03, 0, 0.21, -0.185, gold, 0.012);                    // boucle dorée
-    insignia(-0.16, 0.6, 0.9);
-    for (const sx of [-1, 1]) { // épaulettes dorées à franges
-      rbox(torso, 0.16, 0.035, 0.14, sx * 0.3, 0.7, 0, gold, 0.015);
-      for (let i = 0; i < 5; i++) limb(torso, 0.01, 0.01, 0.07, sx * (0.23 + i * 0.035), 0.67, -0.06, gold);
-    }
-    // pans du manteau : dos et côtés jusqu'aux genoux (ouverts devant pour la marche)
-    rbox(torso, 0.5, 0.66, 0.035, 0, -0.2, 0.17, coat, 0.015);
-    for (const sx of [-1, 1]) { const p = rbox(torso, 0.035, 0.62, 0.3, sx * 0.27, -0.18, 0.03, coat, 0.012); p.rotation.z = sx * 0.06; }
-    for (const sx of [-1, 1]) { const p = rbox(torso, 0.13, 0.58, 0.03, sx * 0.19, -0.17, -0.16, coat, 0.012); p.rotation.z = sx * 0.08; }
-    for (const sh of [shL, shR]) { const el = sh.children.find((c) => c.isGroup); if (el) cyl(el, 0.074, 0.07, 0.07, 0, -0.22, 0, gold, 12); } // parements dorés
-    shoeOver(mat(0x060607, { metalness: 0.25, roughness: 0.15 }), 2.2);              // bottes cavalières
-  }
-}
-export function makeCharMesh(cos) {
-  const s = cos.skinDef || SKINS[cos.skin] || SKINS.recrue;
-  if (s.model === 'kaia') return buildKaia(cos);
-  const g = new THREE.Group();
-  const shirt = mat(s.shirt, { roughness: 0.85 }), pants = mat(s.pants, { roughness: 0.9 });
-  const skinM = mat(s.skin, { roughness: 0.55 }), dark = mat(0x1a1a22, { roughness: 0.6 });
-  const bootM = mat(0x23232f, { roughness: 0.4 }), soleM = mat(0xd8d4c8, { roughness: 0.7 });
-  const armored = s.style === 'astro' || s.style === 'knight';
-  const gloveM = s.gloves !== undefined ? mat(s.gloves, { roughness: 0.45 }) : armored ? mat(0xdfe4ee, { roughness: 0.5 }) : skinM;
-  const metal = mat(0xc0c8d0, { metalness: 0.7, roughness: 0.35 });
-
-  // --- jambes : pantalon cargo (cuisse, poche latérale), genouillère, mollet, grosse chaussure ---
-  const hipL = new THREE.Group(), hipR = new THREE.Group();
-  hipL.position.set(-0.155, 0.88, 0); hipR.position.set(0.155, 0.88, 0);
-  // genou : articulation à 0,42 m sous la hanche ; rotation.x < 0 replie la jambe vers l'arrière
-  const kneeL = new THREE.Group(), kneeR = new THREE.Group();
-  const shoeM = mat(s.shoes || 0x2a2d38, { roughness: 0.55 }), stripeM = mat(s.shirt, { roughness: 0.6 }), laceM = mat(0xf2f2f2, { roughness: 0.8 });
-  for (const hip of [hipL, hipR]) {
-    const outer = hip === hipL ? -1 : 1, knee = hip === hipL ? kneeL : kneeR;
-    limb(hip, 0.13, 0.095, 0.46, 0, 0.02, 0, pants, 1.05); // cuisse
-    rbox(hip, 0.05, 0.15, 0.14, outer * 0.112, -0.22, 0, pants, 0.02); // poche cargo
-    rbox(hip, 0.052, 0.035, 0.145, outer * 0.114, -0.15, 0, dark, 0.012); // rabat
-    knee.position.set(0, -0.42, 0); hip.add(knee);
-    sph(knee, 0.093, 0, 0, 0, pants, 1, 1, 1.05); // rotule (raccord cuisse/jambe quand le genou plie)
-    limb(knee, 0.1, 0.07, 0.36, 0, 0, 0, pants, 1.08); // jambe et mollet
-    rbox(knee, 0.15, 0.14, 0.06, 0, -0.01, -0.085, dark, 0.028).rotation.x = -0.1; // genouillère
-    // basket montante : tige rembourrée, empeigne sculptée, semelle en gomme, lacets, bande latérale
-    cyl(knee, 0.084, 0.09, 0.08, 0, -0.31, 0.005, shoeM, 12); // col rembourré
-    part(knee, loftGeo('shoe', SHOE_RINGS, 2.3, 20, 4), shoeM, 0, -0.37, 0.12).rotation.x = -Math.PI / 2; // empeigne
-    part(knee, loftGeo('sole', SOLE_RINGS, 3.2, 20, 3), soleM, 0, -0.428, 0.122).rotation.x = -Math.PI / 2; // semelle
-    for (const [y, z] of [[-0.236, 0.0], [-0.259, -0.04], [-0.278, -0.08]]) rbox(knee, 0.075, 0.012, 0.024, 0, y, z, laceM, 0.005).rotation.x = -0.45; // lacets
-    for (const sx of [-1, 1]) rbox(knee, 0.012, 0.035, 0.15, sx * 0.093, -0.38, -0.02, stripeM, 0.005).rotation.x = -0.25; // bande latérale
-  }
-  // --- torse : bassin, ceinture, buste en V, col montant, détails ---
-  const torso = new THREE.Group(); torso.position.y = 0.88;
-  part(torso, loftGeo('pelvis', PELVIS_RINGS, 2.4), pants, 0, 0, 0); // bassin
-  part(torso, loftGeo('belt', [[0.18, 0.268, 0.165, 0.172], [0.245, 0.268, 0.165, 0.172]], 2.4, 24, 1), s.accent !== undefined ? mat(s.accent) : dark, 0, 0, 0); // ceinture
-  rbox(torso, 0.09, 0.07, 0.03, 0, 0.212, -0.17, metal, 0.012); // boucle
-  rbox(torso, 0.1, 0.12, 0.07, 0.19, 0.17, 0.11, dark, 0.025).rotation.y = -0.6; // pochette de ceinture
-  part(torso, loftGeo('chest', CHEST_RINGS, CHEST_N), shirt, 0, 0, 0); // buste
-  for (let i = 0; i < 6; i++) onChest(torso, 0.02, 0.085, 0.014, 0, 0.29 + i * 0.07, dark, 0.006); // fermeture éclair
-  if (cos.backpack !== 'sac') for (const sx of [-1, 1]) onChest(torso, 0.12, 0.11, 0.03, sx * 0.15, 0.49, dark, 0.014); // poches poitrine
-  part(torso, loftGeo('collar', [[0.68, 0.2, 0.15, 0.16], [0.75, 0.155, 0.12, 0.13], [0.8, 0.15, 0.118, 0.128]], 2.3, 24, 3), dark, 0, 0, 0); // col montant
-  if (s.extra === 'tiger') { // rayures de tigre sur le t-shirt
-    const stripe = mat(0x241009, { roughness: 0.7 });
-    for (const [x, y, h] of [[-0.22, 0.34, 0.2], [0.22, 0.34, 0.2], [-0.07, 0.46, 0.3], [0.09, 0.5, 0.26], [-0.24, 0.57, 0.16], [0.24, 0.57, 0.16]])
-      onChest(torso, 0.06, h, 0.02, x, y, stripe, 0.009);
-  }
-  if (s.extra === 'scarf') { cyl(torso, 0.17, 0.2, 0.13, 0, 0.76, 0, mat(s.accent || 0xd94848), 16).scale.z = 0.85; rbox(torso, 0.12, 0.3, 0.06, 0.12, 0.55, 0.2, mat(s.accent || 0xd94848), 0.025); }
-  cyl(torso, 0.072, 0.08, 0.16, 0, 0.79, 0, armored ? mat(s.shirt) : skinM, 12); // cou
-  buildBackpack(torso, cos.backpack);
-  // tête légèrement réduite : proportions héroïques (~1/7 de la taille)
-  const head = new THREE.Group(); head.position.y = 0.83; head.scale.setScalar(0.9); torso.add(head);
-  buildHead(head, s);
-  // --- bras : deltoïde, biceps, coudière, avant-bras galbé, manchette, main (paume, doigts, pouce) ---
-  const shL = new THREE.Group(), shR = new THREE.Group();
-  shL.position.set(-0.385, 0.66, 0); shR.position.set(0.385, 0.66, 0);
-  // coude : articulation à 0,42 m sous l'épaule ; rotation.x > 0 replie l'avant-bras vers l'avant
-  const elL = new THREE.Group(), elR = new THREE.Group();
-  for (const sx of [-1, 1]) sph(torso, 0.092, sx * 0.295, 0.6, 0, shirt, 1.1, 0.85, 1.1); // masse d'épaule : prolonge les trapèzes
-  for (const sh of [shL, shR]) {
-    const inner = sh === shL ? 1 : -1, el = sh === shL ? elL : elR; // côté du corps
-    sph(sh, 0.092, inner * 0.01, -0.06, 0, shirt, 1.08, 1.32, 1.1).rotation.z = -inner * 0.35; // deltoïde allongé, incliné vers le cou
-    limb(sh, 0.09, 0.072, 0.42, 0, -0.03, 0, shirt); // haut du bras
-    el.position.set(0, -0.42, 0); sh.add(el);
-    sph(el, 0.074, 0, 0, 0, shirt); // articulation
-    sph(el, 0.074, 0, 0, 0.014, dark, 1, 0.8, 1); // coudière
-    limb(el, 0.08, 0.06, 0.26, 0, 0, 0, shirt); // avant-bras
-    cyl(el, 0.068, 0.066, 0.05, 0, -0.245, 0, dark, 12); // manchette
-    rbox(el, 0.085, 0.11, 0.12, 0, -0.31, 0, gloveM, 0.038); // paume
-    rbox(el, 0.08, 0.09, 0.11, 0, -0.38, -0.006, gloveM, 0.034).rotation.x = 0.18; // doigts repliés
-    limb(el, 0.025, 0.021, 0.08, inner * 0.045, -0.28, -0.045, gloveM).rotation.z = inner * 0.5; // pouce
-  }
-  torso.add(shL, shR);
-  const hand = new THREE.Group(); hand.position.set(0, -0.32, 0); hand.rotation.x = -Math.PI / 2; elR.add(hand);
-  if (s.outfit) buildShadowOutfit(s, torso, head, shL, shR, hipL, hipR, kneeL, kneeR);
-  g.add(hipL, hipR, torso);
-  const glider = makeParachute(cos.glider); glider.visible = false; g.add(glider);
-  g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
-  return { group: g, hipL, hipR, kneeL, kneeR, torso, head, shL, shR, elL, elR, hand, glider };
-}
 
 // Emote poses. Returns vertical offset for the whole body.
 // Remet coudes et genoux à leur flexion naturelle (légèrement pliés).
@@ -1364,19 +1547,16 @@ function poseExtra(P, id, t) {
   }
   return null;
 }
-// Expressions du visage : clignement, grimace de douleur, sourire / bouche ouverte
-// st = { blink 0..1, hurt 0..1, open 0..1 } ; tête construite par buildFace (userData.face)
-export function animFace(head, st) {
-  const F = head && head.userData.face; if (!F) return;
-  const b = st.blink || 0;
-  // paupière : descend du haut de l'œil (fermée à b = 1)
-  for (const l of F.lids) { l.visible = b > 0.05; if (l.visible) { l.scale.y = 0.042 * Math.max(0.2, b); l.position.y = 0.312 - 0.032 * b; } }
-  const h = st.hurt || 0, o = Math.max(st.open || 0, h * 0.8), hp = st.happy || 0;
-  // sourcils : froncés vers le centre quand on a mal, relevés quand on est content
-  for (const br of F.brows) { const B = br.userData.base; br.rotation.z = B.rz + B.sx * 0.38 * h - B.sx * 0.12 * hp; br.position.y = B.y - 0.018 * h + 0.014 * hp; }
-  // bouche : la lèvre inférieure descend et l'intérieur sombre apparaît
-  if (F.mouth) F.mouth.position.y = F.mouth.userData.base - 0.032 * o;
-  if (F.inner) F.inner.scale.y = F.inner.userData.base + 0.026 * o;
+// Expressions du visage : clignement, grimace de douleur, sourcils relevés quand on est content
+// st = { blink 0..1, hurt 0..1, happy 0..1 } ; le visage est construit par buildEyes (userData.face)
+export function animFace(root, st) {
+  if (!root) return;
+  let F = root.userData.faceRef;
+  if (F === undefined) { F = null; root.traverse((o) => { if (!F && o.userData && o.userData.face) F = o.userData.face; }); root.userData.faceRef = F; }
+  if (!F) return;
+  const h = st.hurt || 0, hp = st.happy || 0, b = Math.max(st.blink || 0, h * 0.45); // on plisse les yeux quand on a mal
+  for (const l of F.lids) { l.visible = b > 0.04; if (l.visible) l.scale.y = b; }
+  for (const br of F.brows) { const B = br.userData.base; br.position.x = B.x - B.sx * 0.003 * h; br.position.y = B.y - 0.004 * h + 0.004 * hp; }
 }
 export function poseIdle(P, t) {
   P.torso.rotation.set(0, 0, 0); P.head.rotation.set(0, Math.sin(t * 0.7) * 0.15, 0); relaxJoints(P);

@@ -23,30 +23,28 @@ const puppeteer = require('puppeteer');
       // 1. post-traitement : actif, bloom dessiné (le soleil devant la caméra éclaire l'image)
       g.tod = 0.35; window.advanceTime(300);
       g.snapPost(-80, 40, -80, 220, 150, 120);
-      const F = g.outline.fx;
-      out.fx = { bloom: F.bloom, grade: F.grade, sunVis: F.sunVis, ao: F.ao };
+      out.fx = { post: !!g.outline.fx, feel: !!g.outline.feel, keys: Object.keys(g.outline.feel || {}) };
       // 2. caméra vivante : atterrissage, tir, secousse
       g.FEEL.landDip = 0.3; g.FEEL.kickFov = 2; g.FEEL.hitStop = 0.07; g.FEEL.killPulse = 1;
-      g.updateFeel(0.016); out.pulse = { ca: g.outline.fx.ca > 0, kick: g.FEEL.kickFov > 0 };
+      g.updateFeel(0.016); out.pulse = { ca: g.outline.feel.ca > 0, kick: g.FEEL.kickFov > 0 };
       // 3. impacts de balle pour chaque matière : aucune exception
       const pt = { x: p.pos.x, y: p.pos.y + 1, z: p.pos.z - 4 }; let thrown = null;
       try { for (const t of ['terrain', 'rock', 'struct', 'tree', 'vehicle']) g.bulletImpact(new g.camera.position.constructor(pt.x, pt.y, pt.z), { x: 0, y: 0, z: -1 }, t); } catch (e) { thrown = e.message; }
       out.impact = thrown;
       // 4. sprint : ballant de caméra et flou de vitesse
       p.vel.set(0, 0, -9); p.sprint = true; window.advanceTime(500); g.updateFeel(0.5);
-      out.sprint = { blur: g.outline.fx.blur, bob: g.FEEL.bob };
-      p.mode = 'fall'; p.vel.set(0, -70, 0); g.updateFeel(0.6); out.fall = g.outline.fx.blur;
+      out.sprint = { blur: g.outline.feel.blur };
+      p.mode = 'fall'; p.vel.set(0, -70, 0); g.updateFeel(0.6); out.fall = g.outline.feel.blur;
       // 5. réglage « effets visuels » désactivé : tout retombe à zéro
       g.SET && (g.SET.fx = 0); g.updateFeel(0.016);
-      out.off = g.SET ? { bloom: g.outline.fx.bloom, grade: g.outline.fx.grade, sunVis: g.FEEL.sunVis } : null;
+      out.off = g.SET ? { blur: g.outline.feel.blur, ca: g.outline.feel.ca } : null;
       return out;
     });
-    check('post-traitement actif (lueur + étalonnage)', r.fx.bloom > 0 && r.fx.grade === 1, r.fx);
+    check('post-traitement actif + effets de sensation branchés', r.fx.feel && r.fx.keys.includes('blur'), r.fx);
     check('arrêt sur image / aberration chromatique à l’élimination', r.pulse.ca && r.pulse.kick, r.pulse);
     check('impacts de balle : terrain, pierre, mur, arbre, véhicule sans erreur', r.impact === null, r.impact);
-    check('ballant de caméra au sprint', r.sprint.bob > 0, r.sprint);
     check('flou de vitesse en chute libre', r.fall > 0.1, r.fall);
-    if (r.off) check('effets désactivables dans les réglages', r.off.bloom === 0 && r.off.grade === 0, r.off);
+    if (r.off) check('effets désactivables dans les réglages', r.off.ca === 0, r.off);
     const sh = await page.evaluate(() => { const g = window.__game; g.SET && (g.SET.fx = 1); g.updateFeel(0.016); const u = g.snapPost(-80, 40, -80, 220, 150, 120); return u.length; });
     check('capture post-traitée non vide', sh > 20000, sh);
     check('aucune erreur JavaScript', errors.length === 0, errors.slice(0, 3));

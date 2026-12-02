@@ -53,7 +53,7 @@ const puppeteer = require('puppeteer');
       const ec = document.getElementById('elimCard');
       out.card = { on: ec.classList.contains('on'), name: ec.textContent.includes(bots[0].name), head: ec.classList.contains('head') };
       bots[1].shield = 0; G.damage(bots[1], 500, p, false, 'Fusil à pompe');
-      const st = document.getElementById('streak');
+      const st = document.getElementById('medal');
       out.streak = { on: st.classList.contains('on'), txt: st.textContent };
       G.pickToast({ kind: 'weapon', id: 'sniper', rarity: 4, mag: 1 });
       const t = document.querySelector('#pickToasts .ptoast');
@@ -63,18 +63,18 @@ const puppeteer = require('puppeteer');
       // ---------- PERSONNAGES ----------
       // visage : grimace quand on est touché
       window.advanceTime(50);
-      const F = p.parts.head.userData.face;
-      out.face = F ? { lids: F.lids.length, brows: F.brows.length, mouth: !!F.mouth, browMoved: Math.abs(F.brows[0].rotation.z - F.brows[0].userData.base.rz) > 0.05 } : null;
+      let F = null; p.parts.head.traverse((o) => { if (!F && o.userData.face) F = o.userData.face; }); if (!F && p.mesh) p.mesh.traverse((o) => { if (!F && o.userData.face) F = o.userData.face; });
+      out.face = F ? { lids: F.lids.length, brows: F.brows.length, squint: F.lids.some((l) => l.visible), browMoved: Math.abs(F.brows[0].position.y - F.brows[0].userData.base.y) > 0.0005 } : null;
       // victoire : la danse démarre face à la caméra
       p.hp = 100; G.win();
       return out;
     });
     check('son 3D : sifflement d’une balle qui frôle la tête, rien si elle passe loin', g.whiz && g.noWhiz, { whiz: g.whiz, noWhiz: g.noWhiz });
     check('interface : carte d’élimination (nom, tir à la tête)', g.card.on && g.card.name && g.card.head, g.card);
-    check('interface : série « DOUBLE ÉLIMINATION »', g.streak.on && /DOUBLE/.test(g.streak.txt), g.streak);
+    check('interface : série « DOUBLÉ » en ruban', g.streak.on && /DOUBL/.test(g.streak.txt), g.streak);
     check('interface : notification de ramassage avec rareté', g.toast && /Légendaire/i.test(g.toast.txt) && g.toast.hi, g.toast);
     check('interface : bouclier brisé signalé', g.sbreak, g.sbreak);
-    check('personnage : visage animé (paupières, sourcils, bouche) et grimace', g.face && g.face.lids === 2 && g.face.brows === 2 && g.face.mouth && g.face.browMoved, g.face);
+    check('personnage : visage animé (paupières, sourcils) et grimace quand on est touché', g.face && g.face.lids === 2 && g.face.brows === 2 && g.face.squint && g.face.browMoved, g.face);
     await new Promise((r) => setTimeout(r, 1600));
     const v = await page.evaluate(() => { const G = window.__game, p = G.player; window.advanceTime(100); return { emote: p.emoting && p.emoting.id, win: document.getElementById('endscreen').classList.contains('win') }; });
     check('victoire : écran TOP 1 et danse de l’emote équipée', v.win && !!v.emote, v);

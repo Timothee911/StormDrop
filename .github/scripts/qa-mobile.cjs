@@ -274,18 +274,31 @@ const base = process.env.QA_URL || 'http://localhost:8090';
     check('COURIR : activation explicite', await page.$eval('#tSprint', e => e.getAttribute('aria-pressed') === 'true'));
     await page.tap('#tSprint');
     check('COURIR : désactivation sans touche bloquée', await page.$eval('#tSprint', e => e.getAttribute('aria-pressed') === 'false') && await page.evaluate(() => !__game.keys[__game.binds.sprint]));
+    // sol dégagé devant soi : un ennemi, un coffre ou du butin sous le viseur serait signalé à la place du repère
+    await page.evaluate(() => {
+      const g = __game, p = g.player, d = new g.THREE.Vector3();
+      for (let i = 0; i < 16; i++) {
+        g.setCam(i * Math.PI / 8, -.45); advanceTime(60); g.camera.getWorldDirection(d);
+        const h = g.castRay(g.camera.position, d, 700, p); if (!h) continue;
+        const far = (o) => Math.hypot(o.x - h.point.x, o.z - h.point.z) > 5;
+        if (g.loot.every((l) => !l.alive || far(l.pos)) && g.chests.every((c) => c.opened || far(c)) && g.drops.every((c) => c.opened || far(c)) && g.chars.every((c) => c === p || !c.alive || Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z) > 25)) break;
+      }
+    });
     await page.tap('#tMarker');
     check('MARQUER : vrai repère dans le monde', await page.evaluate(() => JSON.parse(render_game_to_text()).marker.on));
     await page.tap('#tMarker');
     check('MARQUER : second toucher retire le repère', await page.evaluate(() => !JSON.parse(render_game_to_text()).marker.on));
+    await page.evaluate(() => { __game.setCam(0, -.1); advanceTime(60); });
     const shoulder = await page.evaluate(() => JSON.parse(render_game_to_text()).shoulder);
     await page.tap('#tShoulder');
     check('ÉPAULE : changement réel de côté', await page.evaluate(v => JSON.parse(render_game_to_text()).shoulder === -v, shoulder));
     await page.tap('#tShoulder');
     check('ÉPAULE : retour au côté initial', await page.evaluate(v => JSON.parse(render_game_to_text()).shoulder === v, shoulder));
-    await page.evaluate(() => { __game.player.emoting = null; });
+    // joueur posé au sol (le bouton EMOTE est désactivé en l'air)
+    await page.evaluate(() => { const p = __game.player; p.emoting = null; p.mode = 'ground'; p.vel.set(0, 0, 0); p.pos.y = __game.terrainH(p.pos.x, p.pos.z) + 0.05; p.grounded = true; advanceTime(100); });
     await page.tap('#tEmote');
-    check('EMOTE : roue ouverte depuis le bouton', await page.evaluate(() => !document.getElementById('touchEmotes').hidden));
+    const emoteState = await page.evaluate(() => { const p = __game.player, b = document.getElementById('tEmote'); return { open: !document.getElementById('touchEmotes').hidden, disabled: b.disabled, mode: p.mode, grounded: p.grounded, alive: p.alive, build: JSON.parse(render_game_to_text()).player.buildMode }; });
+    check('EMOTE : roue ouverte depuis le bouton', emoteState.open, emoteState);
     await page.tap('#touchEmoteGrid [data-e="danse"]');
     check('EMOTE : lancer une animation', await page.evaluate(() => __game.player.emoting?.id === 'danse' && document.getElementById('touchEmotes').hidden));
     await page.tap('#tEmote');
@@ -388,4 +401,4 @@ const base = process.env.QA_URL || 'http://localhost:8090';
     check('aucune nouvelle erreur JavaScript', errors.length === 0, errors);
     console.log(`\n${count} contrôles mobiles réussis.`);
   } finally { await browser.close(); }
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch((e) => { console.error(e); if (process.env.GITHUB_ACTIONS) console.log('::error title=qa-mobile::' + String((e && e.message) || e).split(String.fromCharCode(10))[0].slice(0, 600)); process.exit(1); });

@@ -1,7 +1,7 @@
 // Shared settings (lobby + match), persisted in localStorage when available
 export const ACTIONS = [
   ['forward', 'Avancer', 'KeyW'], ['back', 'Reculer', 'KeyS'], ['left', 'Gauche', 'KeyA'], ['right', 'Droite', 'KeyD'],
-  ['jump', 'Sauter / planeur', 'Space'], ['sprint', 'Sprinter', 'ShiftLeft'], ['crouch', 'S\u2019accroupir', 'KeyF'],
+  ['jump', 'Sauter / planeur', 'Space'], ['sprint', 'Sprinter', 'ShiftLeft'], ['crouch', 'S\u2019accroupir / glisser', 'KeyF'], ['dodge', 'Roulade', 'AltLeft'],
   ['interact', 'Interagir / véhicule', 'KeyE'], ['reload', 'Recharger', 'KeyR'], ['buildToggle', 'Mode construction', 'KeyQ'],
   ['wall', 'Mur', 'KeyZ'], ['floor', 'Sol', 'KeyX'], ['ramp', 'Rampe', 'KeyC'], ['cone', 'Toit', 'KeyV'],
   ['edit', 'Éditer une pièce', 'KeyG'], ['matCycle', 'Changer de matériau', 'KeyT'], ['shoulder', 'Changer d\u2019épaule', 'KeyH'],
@@ -36,7 +36,7 @@ export function settingsForm(root, s, onChange) {
     <label>Musique <b data-v="music"></b><input data-k="music" type="range" min="0" max="1" step="0.05"></label>
     <label>Qualité graphique <select data-k="quality">${q.map((x) => `<option value="${x}">${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select></label>
     <label>Contours cartoon <select data-k="outline"><option value="1">Activés</option><option value="0">Désactivés</option></select></label>
-    <label>Effets visuels (lueur, rayons de soleil, flou de vitesse) <select data-k="fx"><option value="1">Activés</option><option value="0">Désactivés</option></select></label>
+    <label>Effets de vitesse et d’impact (flou, aberration, flash) <select data-k="fx"><option value="1">Activés</option><option value="0">Désactivés</option></select></label>
     <label>Mouvements de caméra (tangage, inclinaison, secousses) <select data-k="camFx"><option value="1">Complets</option><option value="0.5">Réduits</option><option value="0">Aucun</option></select></label>
     <label>Épaisseur des contours <b data-v="outlineW"></b><input data-k="outlineW" type="range" min="0.5" max="2.5" step="0.1"></label>
     <label>Distance d’affichage <b data-v="viewDist"></b><input data-k="viewDist" type="range" min="0.5" max="1.5" step="0.05"></label>

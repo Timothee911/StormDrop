@@ -99,6 +99,41 @@ const WEEKLY = [
 for (const c of [...DAILY, ...WEEKLY]) S.prog[c.id] = 0;
 
 // ---------------------------------------------------------------------------
+// Sauvegarde du profil (Éclats, niveau, XP, objets, quêtes, stats) : avant, tout était perdu au rechargement.
+// Stocké dans localStorage ; le compte Tim-dev (tim-account.js) l'envoie en ligne et le retrouve sur tous les appareils.
+// ---------------------------------------------------------------------------
+const PROFILE_KEY = 'stormdrop-profile';
+function saveProfile() {
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({
+      v: 1, eclats: S.eclats, level: S.level, xp: S.xp, passOwned: S.passOwned, sens: S.sens, diff: S.diff, mode: S.mode, players: S.players,
+      owned: [...S.owned], loadout: S.loadout, claimed: [...S.claimed], giftDay: S.giftDay, career: S.career, prog: S.prog, doneCh: [...S.doneCh],
+    }));
+  } catch (e) {}
+}
+(function restoreProfile() {
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); } catch (e) {}
+  if (!p || p.v !== 1) return;
+  const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+  S.eclats = num(p.eclats, S.eclats); S.level = Math.max(1, num(p.level, S.level)); S.xp = Math.max(0, num(p.xp, S.xp));
+  S.passOwned = !!p.passOwned; S.sens = num(p.sens, S.sens);
+  if (typeof p.diff === 'string') S.diff = p.diff;
+  if (typeof p.mode === 'string') S.mode = p.mode;
+  if (p.players !== undefined) S.players = p.players;
+  if (Array.isArray(p.owned)) p.owned.forEach((k) => S.owned.add(k));
+  if (p.loadout && typeof p.loadout === 'object') Object.assign(S.loadout, p.loadout);
+  if (Array.isArray(p.claimed)) p.claimed.forEach((k) => S.claimed.add(k));
+  if (p.giftDay !== undefined) S.giftDay = p.giftDay;
+  if (p.career && typeof p.career === 'object') Object.assign(S.career, p.career);
+  if (p.prog && typeof p.prog === 'object') Object.assign(S.prog, p.prog);
+  if (Array.isArray(p.doneCh)) p.doneCh.forEach((k) => S.doneCh.add(k));
+})();
+setInterval(saveProfile, 2000);
+addEventListener('pagehide', saveProfile);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveProfile(); });
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 function itemOf(cat, id) { return CATS[cat] && CATS[cat].items[id]; }
@@ -744,8 +779,7 @@ function shopToday() {
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   // nouveautés de la saison en tête de rotation tant qu'elles ne sont pas achetées
   pool = [...pool.filter((p) => NEW_ITEMS.has(p.cat + ':' + p.id) && !S.owned.has(p.cat + ':' + p.id)), ...pool.filter((p) => !NEW_ITEMS.has(p.cat + ':' + p.id) || S.owned.has(p.cat + ':' + p.id))];
-  // Kaia Volt est toujours en vedette tant qu'elle n'est pas achetée (elle sort alors du pool)
-  const skins = [...pool.filter((p) => p.cat === 'skin' && p.id === 'kaia'), ...pool.filter((p) => p.cat === 'skin' && p.id !== 'kaia')];
+  const skins = pool.filter((p) => p.cat === 'skin');
   const featured = skins.slice(0, 3).map((p) => ({ ...p, featured: true }));
   // la boutique propose chaque jour au moins deux objets de chaque catégorie :
   // tenues, sacs à dos, pioches, planeurs et emotes
@@ -923,9 +957,24 @@ function launchMatch() {
 let lockMod = null;
 import('./lock.js').then((m) => { lockMod = m; }).catch(() => {});
 
+// Résultat de partie envoyé par la fenêtre du match. Sécurité : on n'accepte QUE notre propre match
+// (même site + vraie fenêtre du match), et on ne garde que des nombres (jamais de HTML venu d'ailleurs).
+const num = (v, max) => { v = Number(v); return Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : 0; };
+const escTxt = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function cleanResult(r) {
+  const st = (r.stats && typeof r.stats === 'object') ? r.stats : {}, stats = {};
+  for (const k of ['damage', 'chests', 'supply', 'harvested', 'builds', 'headshots']) stats[k] = num(st[k], 1e7);
+  const xpLog = {};
+  if (r.xpLog && typeof r.xpLog === 'object') for (const [k, v] of Object.entries(r.xpLog).slice(0, 40)) xpLog[escTxt(String(k).slice(0, 60))] = num(v, 1e6);
+  return { type: 'stormdrop-result', action: r.action === 'replay' ? 'replay' : 'lobby', won: r.won === true, placement: Math.max(1, num(r.placement, 100)) || 30,
+    kills: num(r.kills, 1000), time: num(r.time, 36000), xp: num(r.xp, 1e6), xpLog, stats };
+}
 window.addEventListener('message', (e) => {
-  const d = e.data; if (!d || d.type !== 'stormdrop-result') return;
-  const fr = $('matchFrame'); if (fr) fr.remove();
+  const fr = $('matchFrame');
+  if (!fr || e.source !== fr.contentWindow || e.origin !== location.origin) return;
+  if (!e.data || e.data.type !== 'stormdrop-result') return;
+  const d = cleanResult(e.data);
+  fr.remove();
   inMatch = false; cancelMM2(); if (audioOn) playMusic('lobby');
   running = true; lastT = performance.now(); requestAnimationFrame(loop);
   const summary = applyResult(d);
