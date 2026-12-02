@@ -39,6 +39,19 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 - 30, 50 ou 100 joueurs, modes Solo, Duo, Escouade avec coéquipiers IA.
 - Lobby avec groupe, amis, boutique du jour, passe de combat, défis, casier, paramètres.
 
+## HUD refait et annonce TOP 1 (v8)
+
+- **Nouveau HUD** (style verre sombre, badges colorés, rubans) :
+  - mini-carte encadrée et une seule barre de compteurs (tempête, joueurs, éliminations) ;
+  - bandeau de zone avec étiquette jaune, consigne centrale dans une pastille ;
+  - carte vie + bouclier avec icônes en badges, barres brillantes, bouclier en 4 segments ;
+  - objets à **rareté pleine** (gris, vert, bleu, violet, orange, or), objet tenu agrandi et lumineux ;
+  - munitions en gros chiffres, matériaux en pastilles ;
+  - fil d'éliminations avec icône de crâne ; élimination en **ruban rouge** (or pour un tir à la tête) ; série en ruban jaune incliné ;
+  - chiffres de dégâts qui « claquent », siphon et XP en pastilles, bouclier brisé au-dessus des barres.
+- **Annonce TOP 1** pendant le ralenti : flash, rayons dorés, médaille « #1 », grand « TOP 1 » et ruban « DERNIER SURVIVANT » ; les messages du centre s'effacent pour lui laisser la place.
+- **Téléphone** : la disposition tactile ne change pas ; les messages du centre sont compacts et rangés pour ne jamais passer sous les boutons.
+
 ## Son, interface et personnages (v7)
 
 - **Son** :

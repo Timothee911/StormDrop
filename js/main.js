@@ -2582,7 +2582,7 @@ const dmgPool = [];
 function dmgNumber(p, amount, cls) {
   let el = dmgPool.find((d) => d.life <= 0);
   if (!el) { if (dmgPool.length > 30) return; el = { e: document.createElement('div'), life: 0, p: new THREE.Vector3() }; dmgLayer.appendChild(el.e); dmgPool.push(el); }
-  el.e.className = 'dmg ' + (cls || ''); el.e.textContent = Math.round(amount);
+  el.e.className = 'dmg ' + (cls || ''); el.e.textContent = Math.round(amount); el.e.style.animation = 'none'; void el.e.offsetWidth; el.e.style.animation = '';
   el.p.copy(p).add(_v1.set(MR() * 0.6 - 0.3, 0.3, MR() * 0.6 - 0.3)); el.life = 0.9; el.e.style.display = 'block';
 }
 function updateDmgNums(dt) {
@@ -4230,7 +4230,7 @@ function addKillFeed(a, t, w) {
   const kf = document.getElementById('killfeed');
   const d = document.createElement('div'); d.className = 'kf' + ((a && a.isPlayer) || (t && t.isPlayer) ? ' mine' : '');
   const nm = (c) => `<b class="${c && c.isPlayer ? 'me' : ''}">${c ? c.name : ''}</b>`;
-  d.innerHTML = a && a !== t ? `${nm(a)} <span class="w">a éliminé</span> ${nm(t)} ${w ? `<span class="w">· ${w}</span>` : ''}` : `${nm(t)} <span class="w">a succombé à la tempête</span>`;
+  d.innerHTML = a && a !== t ? `${nm(a)} <i class="kf-ico" title="a éliminé">${SKULL_SVG}</i> ${nm(t)} ${w ? `<span class="w">${w}</span>` : ''}` : `<i class="kf-ico storm" title="tempête">${SKULL_SVG}</i> ${nm(t)} <span class="w">a succombé à la tempête</span>`;
   kf.prepend(d);
   while (kf.children.length > 6) kf.lastChild.remove();
   setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 700); }, 6000);
@@ -7455,7 +7455,7 @@ function beginTop1() {
   if (state !== 'playing' || !player.alive || top1Pending) return; // une seule fois : une mort de coéquipier ne relance pas le chrono
   top1Pending = true;
   top1Until = performance.now() + 1400; // 1,4 seconde de ralenti (temps réel, indépendant du framerate)
-  showCenter('TOP 1', 'Dernier survivant…', 1.4);
+  { const sp = document.getElementById('top1Splash'); sp.classList.remove('on'); void sp.offsetWidth; sp.classList.add('on'); sfx('streak', 0.7); setTimeout(() => sp.classList.remove('on'), 2600); }
 }
 function startVictory() {
   if (state !== 'playing' || !player.alive) return;
@@ -8696,6 +8696,9 @@ function showElimCard(t, wname, alive) {
   const c = $('elimCard');
   c.innerHTML = `<div class="ec-ico">${SKULL_SVG}</div><div class="ec-txt"><small>${head ? 'TIR À LA TÊTE · ' : ''}ÉLIMINATION</small><b>${t.name}</b><em>${wname || 'Élimination'} · ${dist} m · ${alive} restants</em></div><div class="ec-xp">+250</div>`;
   c.classList.toggle('head', head); restartAnim(c, 'on');
+  // la consigne passagère du centre laisse la place à la carte d'élimination
+  if (centerT > 0) { centerT = 0; $('centerMsg').style.opacity = 0; }
+  if (IS_TOUCH) $('poiBanner').classList.remove('on'); // petit écran : le bandeau de zone s'efface aussi
   if (UI.streakN >= 2) { const st = $('streak'); st.textContent = STREAK_NAMES[UI.streakN] || `SÉRIE ×${UI.streakN}`; restartAnim(st, 'on'); sfx('streak', 0.5); addXP('Série d\u2019éliminations', 50 * UI.streakN); }
   const k = $('killsN'); if (k) restartAnim(k.closest('.count') || k, 'bump');
 }
@@ -9941,7 +9944,7 @@ window.__game = { structs, rebuildHouse, towers, outline,
   ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
   PHASES, stormDamageFor, get playerTotal() { return PLAYER_TOTAL; }, propCols, binds: BIND, settings: SET, get busEnded() { return bus.ended; }, matGain, matFlights: () => matFlights.length, pickTrailPool, goDown, reviveChar, canGoDown, ping, pingAhead, get marker() { return marker; },
   // capture libre (QA visuelle) : rendu depuis un point de vue arbitraire
-  FEEL, SET, SND, UI, showElimCard, pickToast, uiShieldBreak, bulletImpact, updateFeel, bulletWhiz, audioInfo, sfx,
+  FEEL, SET, SND, UI, beginTop1, showElimCard, pickToast, uiShieldBreak, bulletImpact, updateFeel, bulletWhiz, audioInfo, sfx,
   snapPost: (x, y, z, lx, ly, lz) => { const p0 = camera.position.clone(), q0 = camera.quaternion.clone(); camera.position.set(x, y, z); camera.lookAt(lx, ly, lz); camera.updateMatrixWorld(); updateFeel(0.016); syncLin(); outline.render(scene, camera); const u = renderer.domElement.toDataURL('image/png'); camera.position.copy(p0); camera.quaternion.copy(q0); return u; },
   snap: (x, y, z, lx, ly, lz) => { const p0 = camera.position.clone(), q0 = camera.quaternion.clone(); camera.position.set(x, y, z); camera.lookAt(lx, ly, lz); camera.updateMatrixWorld(); renderer.render(scene, camera); const u = renderer.domElement.toDataURL('image/png'); camera.position.copy(p0); camera.quaternion.copy(q0); return u; } };
 // storm est aussi exposé directement : window.__game.storm
