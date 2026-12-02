@@ -11,6 +11,7 @@ precision highp float;
 uniform sampler2D tColor; uniform sampler2D tDepth;
 uniform vec2 texel; uniform float cNear; uniform float cFar; uniform float thick;
 uniform vec3 lineColor; uniform float strength; uniform float fadeNear; uniform float fadeFar; uniform float useAlpha;
+uniform vec2 blurC; uniform float blurK; uniform float caK; uniform vec3 flashCol; uniform float flashK;
 #ifdef FX
 uniform sampler2D tBloomA; uniform sampler2D tBloomB; uniform sampler2D tRays;
 uniform vec3 hazeCol; uniform vec3 sunCol; uniform vec3 sunUV; uniform float hazeK; uniform float bloomK; uniform float raysK; uniform float aspect; uniform float nightK; uniform float seed;
@@ -22,6 +23,16 @@ varying vec2 vUv;
 ${VIEWZ}
 void main() {
   vec4 c = texture2D(tColor, vUv);
+  vec2 toC = vUv - blurC;
+  // flou radial de vitesse (sprint, glissade, chute libre, véhicule) : 8 échantillons vers le centre
+  if (blurK > 0.002) {
+    float k = blurK * smoothstep(0.08, 0.7, length(toC * vec2(1.0, 0.75)));
+    vec3 acc = c.rgb;
+    for (int i = 1; i < 8; i++) acc += texture2D(tColor, vUv - toC * k * (float(i) / 7.0) * 0.16).rgb;
+    c.rgb = acc / 8.0;
+  }
+  // aberration chromatique brève (touché, élimination)
+  if (caK > 0.0005) { c.r = texture2D(tColor, vUv + toC * caK).r; c.b = texture2D(tColor, vUv - toC * caK).b; }
   vec2 o = texel * thick;
   float z0 = viewZ(texture2D(tDepth, vUv).x);
   float zl = viewZ(texture2D(tDepth, vUv - vec2(o.x, 0.0)).x);
@@ -78,6 +89,8 @@ void main() {
   vec3 g = mix(vec3(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722))), c.rgb, 1.05);
   col = mix(max(g, 0.0), lineColor, e);
   #endif
+  // flash rouge sur les bords quand on est touché
+  col = mix(col, flashCol, flashK * smoothstep(0.25, 1.1, length(vUv - 0.5) * 1.5));
   float a = useAlpha > 0.5 ? max(c.a, e) : 1.0;
   gl_FragColor = vec4(col, a);
   #include <tonemapping_fragment>
@@ -161,6 +174,7 @@ export function createOutline(renderer, opts = {}) {
       lineColor: { value: new THREE.Color(opts.color ?? 0x0d0a24) }, strength: { value: opts.strength ?? 0.9 },
       fadeNear: { value: opts.fadeNear ?? 60 }, fadeFar: { value: opts.fadeFar ?? 220 }, useAlpha: { value: opts.alpha ? 1 : 0 },
       tBloomA: { value: T && T.a.texture }, tBloomB: { value: T && T.c.texture }, tRays: { value: T && T.r.texture }, tAO: { value: aoRT && aoRT.texture }, aoTexel: { value: new THREE.Vector2() },
+      blurC: { value: new THREE.Vector2(0.5, 0.5) }, blurK: { value: 0 }, caK: { value: 0 }, flashCol: { value: new THREE.Color(1, 0, 0) }, flashK: { value: 0 },
       hazeCol: { value: new THREE.Color(0xbfe6ff) }, sunCol: { value: new THREE.Color(1, 0.86, 0.62) }, sunUV: { value: sunUV }, hazeK: { value: 0.5 }, bloomK: { value: 0.5 }, raysK: { value: 0.4 }, aspect: { value: 1 }, nightK: { value: 0 }, seed: { value: 0 },
     },
   });
@@ -182,6 +196,8 @@ export function createOutline(renderer, opts = {}) {
   const O = {
     enabled: opts.enabled ?? true, width: opts.width ?? 1, fx, sunDir: null, under: false, hazeMax: 0.56,
     uniforms: mat.uniforms,
+    // effets de sensation pilotés chaque image par le jeu (flou de vitesse, aberration, flash de dégâts)
+    feel: { blur: 0, blurCx: 0.5, blurCy: 0.5, ca: 0, flash: 0 },
     // without canvas MSAA the scene keeps going through the anti-aliased target, lines just switch off
     get linear() { return O.enabled || fx || opts.canvasAA === false; },
     render(scene, camera) {
@@ -201,6 +217,7 @@ export function createOutline(renderer, opts = {}) {
       // keep lines about the same on-screen thickness on high-DPI screens
       U.thick.value = Math.max(0.5, O.width * renderer.getPixelRatio());
       U.strength.value = O.enabled ? strength : 0;
+      const F = O.feel; U.blurK.value = F.blur; U.blurC.value.set(F.blurCx, F.blurCy); U.caK.value = F.ca; U.flashK.value = F.flash;
       renderer.setRenderTarget(rt); renderer.render(scene, camera);
       if (fx) {
         const asp = sz.x / sz.y; U.aspect.value = asp; mRays.uniforms.aspect.value = asp;

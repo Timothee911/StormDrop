@@ -126,6 +126,62 @@ Refaite pour se rapprocher de la Grotte du Chapitre 2 Saison 2 :
   - passage nage, pataugeage, terre ferme ;
   - flocons et empreintes dans la neige.
 
+## HUD refait et annonce TOP 1
+
+- **Nouveau HUD** (style verre sombre, badges colorés, rubans) :
+  - mini-carte encadrée et une seule barre de compteurs (tempête, joueurs, éliminations) ;
+  - bandeau de zone avec étiquette jaune, consigne centrale dans une pastille ;
+  - carte vie + bouclier avec icônes en badges, barres brillantes, bouclier en 4 segments ;
+  - objets à **rareté pleine** (gris, vert, bleu, violet, orange, or), objet tenu agrandi et lumineux ;
+  - munitions en gros chiffres, matériaux en pastilles ;
+  - fil d'éliminations avec icône de crâne ; élimination en **ruban rouge** (or pour un tir à la tête) ; série en ruban jaune incliné ;
+  - chiffres de dégâts qui « claquent », siphon et XP en pastilles, bouclier brisé au-dessus des barres.
+- **Annonce TOP 1** pendant le ralenti : flash, rayons dorés, médaille « #1 », grand « TOP 1 » et ruban « DERNIER SURVIVANT » ; les messages du centre s'effacent pour lui laisser la place.
+- **Téléphone** : la disposition tactile ne change pas ; les messages du centre sont compacts et rangés pour ne jamais passer sous les boutons.
+
+## Son, interface et personnages
+
+- **Son** :
+  - chaque tir, pas ou coup a une hauteur légèrement différente : rien ne sonne deux fois pareil ;
+  - **son 3D** : les sons lointains perdent leurs aigus, ceux de derrière sont étouffés, l'écho grandit avec la distance et devient fort dans la Grotte ;
+  - nouveaux sons : balle qui frôle la tête (du bon côté), bouclier brisé, battements de cœur quand la vie est basse, douilles qui tintent, grondement de la tempête qui se referme, objet épique ou légendaire ramassé, survol et clic des boutons du salon ;
+  - **ambiances** : vent en chute libre, en planeur et en véhicule ; ressac de la mer près du rivage ;
+  - **musiques** avec batterie et fondu enchaîné : salon, hélico, saut (énergique), fin de partie (10 survivants ou dernières zones), victoire, défaite.
+- **Interface** :
+  - **carte d'élimination** : nom, arme, distance, joueurs restants, +XP, marquée en or pour un tir à la tête ;
+  - **séries** : DOUBLE, TRIPLE, QUADRUPLE ÉLIMINATION (moins de 7 s entre deux éliminations), avec bonus d'XP ;
+  - **ramassage** : carte à la couleur de la rareté, qui brille pour l'épique et le légendaire ;
+  - **bouclier brisé** : la barre clignote et un message s'affiche ;
+  - **écran de victoire** : le personnage est cadré à gauche et danse son emote équipée face à la caméra ; les stats arrivent une à une sur la droite.
+- **Personnages** :
+  - **6 tenues** : Pilote d'Hélico, Chef Flambé, Viking des Glaces, Pêcheur du Récif, DJ Tempête, Esprit de Braise (chevelure de flammes) ;
+  - **3 planeurs** : Rotor Pliant (pales qui tournent), Aile de Nuit (toile festonnée aux nervures lumineuses), Cerf-volant Arc-en-ciel ;
+  - **2 pioches** : Ancre du Récif, Spatule du Chef ;
+  - **3 emotes** : Hélice, La Vague, Lévitation Zen ;
+  - les nouveautés sont en tête de la boutique avec un badge **NOUVEAU** ;
+  - **visages vivants** : clignements, grimace quand on est touché, bouche ouverte en chute libre et pendant les emotes ;
+  - **sursaut** du buste et de la tête quand on encaisse un tir.
+- Nouveau test : `.github/scripts/qa-son-ui-perso.cjs`.
+
+## Rendu et sensations de jeu
+
+- **Post-traitement** (un seul passage plein écran, réglable dans Réglages → « Effets visuels ») :
+  - **Lueur (bloom)** sur le soleil, les traçantes, les étincelles et les éclairs de bouche.
+  - **Rayons de soleil** quand le soleil est devant la caméra, coupés en grotte, sous l'eau et la nuit.
+  - **Étalonnage** : couleurs un peu plus vives, courbe en S douce, lumières chaudes et ombres froides.
+  - **Occlusion ambiante** bon marché dans les creux, vignettage discret.
+  - **Flou de vitesse** en sprint, glissade, chute libre, planeur et véhicule.
+  - **Aberration chromatique** brève quand on est touché ou à l'élimination.
+- **Caméra vivante** (Réglages → « Mouvements de caméra » : complets, réduits ou aucun) :
+  - léger ballant de course et inclinaison dans les virages et en glissade ;
+  - creux à l'atterrissage et secousse à l'arrivée du planeur ;
+  - champ de vision qui « pousse » à chaque tir ;
+  - petit roulis quand on est touché.
+- **Impacts** : étincelles incandescentes sur la pierre et les murs, copeaux sur les arbres, terre et poussière sur le sol, gerbe d'eau dans la mer.
+- **Douilles** éjectées qui rebondissent (rouges pour les fusils à pompe).
+- **Poussière** à la course, à la glissade et aux réceptions ; **arrêt sur image** de 70 ms à l'élimination d'un adversaire.
+- Nouveau test : `.github/scripts/qa-feel.cjs`.
+
 ## Agence, voitures et eau
 
 - **Sous-sol B1** : archives et local technique séparés, couloir vers le coffre, poteaux, conduites, éclairage, signalétique et garde-corps d'escalier. Les deux pièces, le scanner et la remontée au hall sont accessibles sans saut.
