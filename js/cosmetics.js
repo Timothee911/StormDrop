@@ -38,6 +38,13 @@ export const SKINS = {
   brutus: { name: 'Brutus', rarity: 'epic', shirt: 0x3a4a5a, pants: 0x2a3a4a, skin: 0xd9a77c, hat: 0x222831, style: 'helmet', extra: 'visor', accent: 0x39ff88, desc: 'Le colosse de La Grotte.' },
   skye: { name: 'Skye', rarity: 'epic', shirt: 0xff8fc7, pants: 0xffffff, skin: 0xf2c6a0, hair: 0x6b4226, hat: 0xff8fc7, style: 'beanie', desc: 'Toujours accompagnée d’Ollie.' },
   tntina: { name: 'TNTina', rarity: 'epic', shirt: 0xff5a3d, pants: 0x2b2b3a, skin: 0xf2c6a0, hat: 0xffd23f, style: 'beanie', extra: 'shades', accent: 0xff5a3d, desc: 'Explosive, littéralement.' },
+  // nouvelles tenues (saison Tempête)
+  pilote: { name: 'Pilote d’Hélico', rarity: 'rare', shirt: 0x5d6b3a, pants: 0x3a3f2a, skin: 0xe8b48c, hat: 0x6b4a2a, style: 'aviator', extra: 'scarf', accent: 0xd94848, desc: 'Connaît chaque courant d’air de l’île.' },
+  chef: { name: 'Chef Flambé', rarity: 'uncommon', shirt: 0xf4f4f4, pants: 0x2b2b3a, skin: 0xf2c6a0, hat: 0xffffff, style: 'chef', desc: 'Sert la victoire bien chaude.' },
+  viking: { name: 'Viking des Glaces', rarity: 'epic', shirt: 0x4f6a8a, pants: 0x3a2a1a, skin: 0xf5d3b5, hat: 0xb0b8c4, beard: 0xd98c2b, style: 'viking', accent: 0xe8f4ff, desc: 'Le froid du massif ne lui fait pas peur.' },
+  pecheur: { name: 'Pêcheur du Récif', rarity: 'uncommon', shirt: 0xffc43d, pants: 0x2a4a6a, skin: 0xc68b5e, hat: 0xffc43d, style: 'bucket', desc: 'Toujours une ligne à l’eau.' },
+  dj: { name: 'DJ Tempête', rarity: 'rare', shirt: 0x7a2bd6, pants: 0x1a1a2a, skin: 0x8d5a3b, hat: 0x39ff88, hair: 0x14141c, style: 'headphones', accent: 0x39ff88, desc: 'Mixe au rythme de la zone.' },
+  braise: { name: 'Esprit de Braise', rarity: 'legendary', shirt: 0x2a0f0a, pants: 0x1a0a08, skin: 0xffcf9e, hat: 0xff6a00, style: 'flame', accent: 0xffb000, eyes: 0xff7a00, desc: 'Une flamme qui ne s’éteint jamais.' },
   meowscles: { name: 'Meowscles', rarity: 'epic', shirt: 0x8fa3ad, pants: 0x2b2b3a, skin: 0x9fb4c7, hat: 0x8fa3ad, style: 'ears', accent: 0x39ff88, desc: 'Muscles et moustaches.' },
 };
 export const BACKPACKS = {
@@ -75,6 +82,8 @@ export const PICKAXES = {
   raquette: { name: 'Raquette de Match', rarity: 'epic' },
   guitare: { name: 'Guitare Foudre', rarity: 'epic' },
   trident: { name: 'Trident des Abysses', rarity: 'legendary' },
+  ancre: { name: 'Ancre du Récif', rarity: 'rare' },
+  spatule: { name: 'Spatule du Chef', rarity: 'uncommon' },
 };
 export const GLIDERS = {
   default: { name: 'Planeur standard', rarity: 'common', c1: 0xffd23f, c2: 0xff6b3d, shape: 'delta' },
@@ -83,6 +92,9 @@ export const GLIDERS = {
   parapluie: { name: 'Parapluie Pop', rarity: 'epic', c1: 0x3fa9ff, c2: 0xffffff, shape: 'umbrella' },
   dragon: { name: 'Envol Écarlate', rarity: 'legendary', c1: 0xb3122e, c2: 0xffb000, shape: 'wide' },
   neon: { name: 'Aile Néon', rarity: 'epic', c1: 0x111122, c2: 0x39ff88, shape: 'delta' },
+  rotor: { name: 'Rotor Pliant', rarity: 'epic', c1: 0x3a4a3a, c2: 0xffd23f, shape: 'rotor' },
+  nuit: { name: 'Aile de Nuit', rarity: 'rare', c1: 0x2a1a3a, c2: 0x9b4dff, shape: 'bat' },
+  cerf: { name: 'Cerf-volant Arc-en-ciel', rarity: 'uncommon', c1: 0xff4d6d, c2: 0x3fa9ff, shape: 'kite' },
 };
 export const EMOTES = {
   danse: { name: 'Danse de la victoire', rarity: 'common' },
@@ -99,6 +111,9 @@ export const EMOTES = {
   kungfu: { name: 'Kata du Dragon', rarity: 'epic' },
   corde: { name: 'Corde à Sauter', rarity: 'epic' },
   airguitar: { name: 'Air Guitar', rarity: 'legendary' },
+  helice: { name: 'Hélice', rarity: 'rare' },
+  vague: { name: 'La Vague', rarity: 'uncommon' },
+  zen: { name: 'Lévitation Zen', rarity: 'epic' },
 };
 export const CATS = {
   skin: { name: 'Tenue', items: SKINS },
@@ -107,6 +122,8 @@ export const CATS = {
   glider: { name: 'Planeur', items: GLIDERS },
   emote: { name: 'Emote', items: EMOTES },
 };
+// objets de la nouvelle saison : mis en avant dans la boutique avec un badge NOUVEAU
+export const NEW_ITEMS = new Set(['skin:pilote', 'skin:chef', 'skin:viking', 'skin:pecheur', 'skin:dj', 'skin:braise', 'glider:rotor', 'glider:nuit', 'glider:cerf', 'pickaxe:ancre', 'pickaxe:spatule', 'emote:helice', 'emote:vague', 'emote:zen']);
 export const DEFAULT_LOADOUT = { skin: 'recrue', backpack: 'sac', pickaxe: 'default', glider: 'default', emote: 'danse' };
 
 // ---------------------------------------------------------------------------
@@ -253,6 +270,7 @@ function buildFace(head, s, skinM, dark) {
   sph(head, 0.024, 0, 0.183, faceZ(0, 0.183) - 0.018, skinM, 1, 0.9, 1); // bout du nez
   for (const sx of [-1, 1]) sph(head, 0.015, sx * 0.022, 0.176, faceZ(0.022, 0.176) - 0.004, skinM); // ailes du nez
   for (const sx of [-1, 1]) sph(head, 0.055, sx * 0.194, 0.24, 0.03, skinM, 0.4, 1, 0.7); // oreilles
+  head.userData.face = { lids: [], brows: [], mouth: null };
   if (s.extra === 'shades' || s.extra === 'visor' || s.style === 'balaclava') return;
   const white = mat(0xf7f8ff, { roughness: 0.2 }), iris = mat(s.eyes || 0x4a2e1a, { roughness: 0.15 });
   const pupil = mat(0x07070a, { roughness: 0.1 }), shine = mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.6 });
@@ -265,11 +283,16 @@ function buildFace(head, s, skinM, dark) {
     sph(head, 0.048, x, 0.296, z + 0.012, dark, 1.06, 0.26, 0.55); // ligne de cils
     const brow = rbox(head, 0.105, 0.03, 0.035, sx * 0.085, 0.335, faceZ(sx * 0.085, 0.335) + 0.006, mat(s.brows || s.hair || 0x2f2318), 0.013);
     brow.rotation.z = -sx * 0.12; brow.rotation.y = sx * 0.25; // sourcils épais
+    brow.userData.base = { y: brow.position.y, rz: brow.rotation.z, sx }; head.userData.face.brows.push(brow);
+    // paupière (couleur de peau) : invisible yeux ouverts, descend pour cligner
+    const lid = sph(head, 0.05, x, 0.28, z + 0.012, skinM, 1.04, 0.8, 0.56); lid.visible = false; lid.userData.sx = sx; head.userData.face.lids.push(lid);
   }
   if (s.extra !== 'mask') {
     const lip = mat(new THREE.Color(s.skin).lerp(new THREE.Color(0xa83a3a), 0.4).getHex(), { roughness: 0.4 });
     sph(head, 0.042, 0, 0.106, faceZ(0, 0.106) + 0.004, lip, 1, 0.3, 0.45); // lèvre supérieure
-    sph(head, 0.038, 0, 0.084, faceZ(0, 0.084) + 0.006, lip, 1, 0.38, 0.5); // lèvre inférieure
+    const low = sph(head, 0.038, 0, 0.084, faceZ(0, 0.084) + 0.006, lip, 1, 0.38, 0.5); // lèvre inférieure
+    low.userData.base = low.position.y; head.userData.face.mouth = low;
+    const inner = sph(head, 0.034, 0, 0.094, faceZ(0, 0.094) + 0.012, mat(0x3a1010), 1, 0.05, 0.4); inner.userData.base = inner.scale.y; head.userData.face.inner = inner; // bouche ouverte
     rbox(head, 0.07, 0.007, 0.012, 0, 0.096, faceZ(0, 0.096) - 0.004, mat(0x3a1414), 0.003); // commissure
   }
 }
@@ -376,6 +399,54 @@ function buildHead(head, s) {
     cyl(head, 0.3, 0.3, 0.03, 0, 0.47, 0.01, hat, 20).scale.z = 0.95;
     cyl(head, 0.18, 0.21, 0.2, 0, 0.58, 0.01, hat, 16).scale.z = 1.1;
     cyl(head, 0.212, 0.212, 0.045, 0, 0.51, 0.01, mat(0x2c313c), 16).scale.z = 1.1;
+  }
+  if (st === 'aviator') { // bonnet de pilote en cuir, rabats d'oreilles, lunettes relevées sur le front
+    const leather = mat(s.hat, { roughness: 0.75 });
+    dome(head, 0.252, 0, 0.3, 0.02, leather, 1.02, 1.0, 1.1);
+    for (const sx of [-1, 1]) { rbox(head, 0.07, 0.24, 0.17, sx * 0.235, 0.17, 0.0, leather, 0.03); sph(head, 0.022, sx * 0.24, 0.06, -0.02, mat(0xc9a227, { metalness: 0.7, roughness: 0.3 })); }
+    const strap = mat(0x2a1d14);
+    cyl(head, 0.258, 0.258, 0.045, 0, 0.42, 0.01, strap, 20).scale.z = 1.1;
+    const glass = mat(0x8fd6ff, { metalness: 0.4, roughness: 0.05, emissive: 0x1a4a6a, emissiveIntensity: 0.4 }), rim = mat(0xb08a3a, { metalness: 0.8, roughness: 0.25 });
+    for (const sx of [-1, 1]) { const r = cyl(head, 0.068, 0.068, 0.05, sx * 0.085, 0.46, -0.235, rim, 14); r.rotation.x = Math.PI / 2 - 0.5; const g2 = cyl(head, 0.055, 0.055, 0.052, sx * 0.085, 0.46, -0.236, glass, 14); g2.rotation.x = Math.PI / 2 - 0.5; }
+  }
+  if (st === 'chef') { // toque de chef : bandeau puis grand champignon plissé
+    const white = mat(0xffffff, { roughness: 0.9 });
+    cyl(head, 0.255, 0.25, 0.16, 0, 0.46, 0, white, 20).scale.z = 1.08;
+    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; sph(head, 0.13, Math.sin(a) * 0.15, 0.64, Math.cos(a) * 0.15, white, 1, 1.2, 1); }
+    sph(head, 0.17, 0, 0.7, 0, white, 1, 0.9, 1);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; rbox(head, 0.012, 0.15, 0.03, Math.sin(a) * 0.258, 0.46, Math.cos(a) * 0.27, mat(0xe8e8ee), 0.005).rotation.y = a; }
+  }
+  if (st === 'viking') { // casque à nasal, cornes recourbées, barbe tressée
+    const steel = mat(s.hat, { metalness: 0.6, roughness: 0.35 }), horn = mat(0xf3ead2, { roughness: 0.6 });
+    dome(head, 0.258, 0, 0.32, 0.0, steel, 1, 0.95, 1.08);
+    cyl(head, 0.262, 0.262, 0.06, 0, 0.35, 0, mat(0x6b4a2a, { roughness: 0.7 }), 20).scale.z = 1.09;
+    rbox(head, 0.05, 0.18, 0.03, 0, 0.3, -0.27, steel, 0.012);
+    for (const sx of [-1, 1]) {
+      const segs = [[0.24, 0.42, 0.05, 0.03], [0.34, 0.5, 0.042, 0.4], [0.4, 0.62, 0.032, 0.75], [0.4, 0.74, 0.018, 1.2]];
+      for (const [x, y, r, rz] of segs) cyl(head, r * 0.8, r, 0.14, sx * x, y, 0, horn, 10).rotation.z = -sx * (0.9 - rz);
+    }
+    const beard = mat(s.beard || 0xd98c2b, { roughness: 0.95 });
+    sph(head, 0.17, 0, 0.06, -0.12, beard, 1.1, 0.9, 0.7);
+    for (const sx of [-1, 1]) { cyl(head, 0.03, 0.045, 0.2, sx * 0.06, -0.08, -0.2, beard, 8); sph(head, 0.022, sx * 0.06, -0.19, -0.2, mat(0x8a5a32)); }
+  }
+  if (st === 'bucket') { // bob de pêcheur : calotte ronde, bord tombant, hameçon décoratif
+    const fab = mat(s.hat, { roughness: 0.85 });
+    cyl(head, 0.22, 0.25, 0.16, 0, 0.49, 0, fab, 20).scale.z = 1.08;
+    cyl(head, 0.25, 0.37, 0.07, 0, 0.4, 0, fab, 24).scale.z = 1.08;
+    cyl(head, 0.253, 0.253, 0.035, 0, 0.43, 0, mat(0x2a4a6a), 20).scale.z = 1.09;
+    cyl(head, 0.004, 0.004, 0.08, 0.2, 0.45, -0.12, mat(0xc0c8d0, { metalness: 0.8, roughness: 0.2 }), 6);
+  }
+  if (st === 'headphones') { // gros casque audio lumineux
+    const shell = mat(0x1a1a24, { roughness: 0.4, metalness: 0.3 }), glow = mat(s.accent || s.hat, { emissive: s.accent || s.hat, emissiveIntensity: 1.1 });
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.03, 8, 20, Math.PI), shell); band.position.y = 0.27; band.castShadow = true; head.add(band);
+    for (const sx of [-1, 1]) { const cup = cyl(head, 0.1, 0.1, 0.09, sx * 0.25, 0.25, 0.01, shell, 16); cup.rotation.z = Math.PI / 2; const ring = cyl(head, 0.08, 0.08, 0.02, sx * 0.3, 0.25, 0.01, glow, 16); ring.rotation.z = Math.PI / 2; }
+  }
+  if (st === 'flame') { // chevelure de flammes (lumineuse), sourcils embrasés
+    const f1 = mat(s.hat, { emissive: s.hat, emissiveIntensity: 1.4 }), f2 = mat(s.accent || 0xffb000, { emissive: s.accent || 0xffb000, emissiveIntensity: 1.6 });
+    part(head, hairGeo(0.37, 0.12), mat(0x3a0f00), 0, 0, 0);
+    const tips = [[0, 0.6, -0.04, 0.15, 0.58], [-0.14, 0.55, 0.0, 0.12, 0.46], [0.14, 0.55, 0.0, 0.12, 0.46], [-0.08, 0.56, 0.14, 0.12, 0.44], [0.08, 0.56, 0.14, 0.12, 0.44], [0, 0.52, 0.22, 0.11, 0.38], [-0.2, 0.44, 0.1, 0.1, 0.34], [0.2, 0.44, 0.1, 0.1, 0.34], [-0.21, 0.4, -0.08, 0.08, 0.26], [0.21, 0.4, -0.08, 0.08, 0.26], [0, 0.48, 0.28, 0.09, 0.3]];
+    tips.forEach(([x, y, z, r, h], i) => { const cn = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), i % 2 ? f2 : f1); cn.position.set(x, y + h * 0.3, z); cn.rotation.x = 0.35 + z; cn.rotation.z = -x * 1.4; cn.castShadow = true; head.add(cn); });
+    head.userData.flame = true;
   }
   if (s.extra === 'visor') part(head, arcGeo(0.222, 0.09, 2.2), mat(s.accent || s.hat, { emissive: s.accent || s.hat, emissiveIntensity: 1.2, side: THREE.DoubleSide }), 0, 0.28, 0, 1, 1, 1.06);
   if (s.extra === 'shades') part(head, arcGeo(0.22, 0.07, 1.9), mat(0x050505, { metalness: 0.8, roughness: 0.1, side: THREE.DoubleSide }), 0, 0.28, 0, 1, 1, 1.05);
@@ -779,6 +850,25 @@ export function makePickaxe(id = 'default') {
       const st = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.2, 6), tipC);
       st.rotation.x = -Math.PI / 2; st.position.set(sx * 0.28, 0.03, -1.53); g.add(st);
     }
+  } else if (id === 'ancre') {
+    // ancre du récif : verge en fer forgé, organeau, jas en bois, deux bras courbes à pattes
+    const iron = matR(0x3a4652, 0.5, 0.7), rust = matR(0x8a4a2a, 0.8, 0.3), rope = matR(0xd8c08a, 0.95);
+    tube([V(0, 0, 0.14), V(0, 0, -0.3), V(0, 0, -0.9)], [0.032, 0.038, 0.042], iron);
+    for (let i = 0; i < 4; i++) cyl(g, 0.046, 0.046, 0.04, 0, 0, 0.04 - i * 0.05, rope, 8).rotation.x = Math.PI / 2;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.02, 8, 16), iron); ring.position.set(0, 0, 0.22); ring.castShadow = true; g.add(ring);
+    box(g, 0.5, 0.05, 0.05, 0, 0, -0.26, matR(0x6b4a2a, 0.8));
+    const arm = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 8, 18, Math.PI), iron); arm.rotation.x = Math.PI / 2; arm.rotation.z = Math.PI; arm.position.set(0, 0, -0.62); arm.castShadow = true; g.add(arm);
+    for (const sx of [-1, 1]) { const fl = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.16, 4), rust); fl.position.set(sx * 0.3, 0, -0.66); fl.rotation.x = Math.PI / 2; fl.rotation.y = Math.PI / 4; fl.castShadow = true; g.add(fl); }
+    sph(g, 0.05, 0, 0, -0.93, iron);
+  } else if (id === 'spatule') {
+    // spatule géante du chef : manche noir à rivets, lame large ajourée
+    const handle = matR(0x1a1a1a, 0.5), blade = matR(0xc8d0d8, 0.25, 0.9);
+    tube([V(0, 0, 0.14), V(0, 0, -0.5)], [0.036, 0.04], handle);
+    for (const z of [-0.1, -0.3]) sph(g, 0.012, 0.04, 0, z, blade);
+    tube([V(0, 0, -0.5), V(0, 0.03, -0.75)], [0.022, 0.02], blade);
+    const sh = new THREE.Shape(); sh.moveTo(-0.16, 0); sh.lineTo(0.16, 0); sh.lineTo(0.2, 0.38); sh.lineTo(-0.2, 0.38); sh.closePath();
+    for (const [x, y] of [[-0.08, 0.12], [0, 0.12], [0.08, 0.12], [-0.08, 0.24], [0, 0.24], [0.08, 0.24]]) { const hp = new THREE.Path(); hp.absarc(x, y, 0.025, 0, Math.PI * 2, true); sh.holes.push(hp); }
+    const bl = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: false }), blade); bl.rotation.x = -Math.PI / 2; bl.position.set(0, 0.03, -0.74); bl.castShadow = true; g.add(bl);
   } else {
     // pioche standard : manche en frêne cintré et gainé, tête d'acier à
     // deux pointes recourbées qui plongent vers l'avant (le coup part de la pointe)
@@ -799,7 +889,26 @@ export function makeGlider(id = 'default') {
   const g = new THREE.Group();
   const m1 = new THREE.MeshStandardMaterial({ color: G.c1, side: THREE.DoubleSide, roughness: 0.7 });
   const m2 = new THREE.MeshStandardMaterial({ color: G.c2, side: THREE.DoubleSide, roughness: 0.7, emissive: id === 'neon' ? G.c2 : 0x000000, emissiveIntensity: id === 'neon' ? 1 : 0 });
-  if (G.shape === 'umbrella') {
+  if (G.shape === 'rotor') { // rotor pliant : deux pales qui tournent (animées en jeu), moyeu et mât
+    const hub = new THREE.Group(); hub.position.y = 3.05; g.add(hub); g.userData.spin = hub;
+    for (const a of [0, Math.PI]) { const bl = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.04, 0.3), m1); bl.position.set(Math.cos(a) * 1.15, 0, Math.sin(a) * 1.15); bl.rotation.y = -a; hub.add(bl); const tip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.31), m2); tip.position.set(Math.cos(a) * 2.2, 0, Math.sin(a) * 2.2); tip.rotation.y = -a; hub.add(tip); }
+    cyl(g, 0.12, 0.16, 0.22, 0, 3.0, 0, m2, 12);
+    box(g, 0.06, 1.0, 0.06, 0, 2.45, 0, mat(0x222222)); box(g, 1.1, 0.05, 0.05, 0, 1.98, 0, mat(0x222222));
+  } else if (G.shape === 'bat') { // aile de chauve-souris : bord festonné, nervures
+    const gs = new THREE.Shape(); gs.moveTo(0, -0.9); gs.lineTo(0.9, -0.2); gs.lineTo(2.6, 0.2);
+    gs.quadraticCurveTo(2.1, 0.5, 1.9, 0.95); gs.quadraticCurveTo(1.4, 0.6, 1.0, 1.0); gs.quadraticCurveTo(0.55, 0.55, 0, 0.75);
+    gs.quadraticCurveTo(-0.55, 0.55, -1.0, 1.0); gs.quadraticCurveTo(-1.4, 0.6, -1.9, 0.95); gs.quadraticCurveTo(-2.1, 0.5, -2.6, 0.2); gs.lineTo(-0.9, -0.2); gs.closePath();
+    const a = new THREE.Mesh(new THREE.ShapeGeometry(gs, 12), m1); a.rotation.x = -Math.PI / 2; a.position.y = 2.9; g.add(a);
+    for (const [x, z] of [[2.6, -0.2], [1.9, -0.95], [1.0, -1.0], [-1.0, -1.0], [-1.9, -0.95], [-2.6, -0.2]]) { const d = Math.hypot(x, z + 0.0); const r = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, d, 6), m2); r.position.set(x / 2, 2.93, z / 2); r.rotation.z = Math.PI / 2; r.rotation.y = -Math.atan2(z, x); g.add(r); }
+    box(g, 0.04, 1.2, 0.04, -0.5, 2.3, 0, mat(0x222222)); box(g, 0.04, 1.2, 0.04, 0.5, 2.3, 0, mat(0x222222));
+  } else if (G.shape === 'kite') { // cerf-volant losange à quatre couleurs et queue à nœuds
+    const cols = [G.c1, G.c2, 0xffd23f, 0x5fd35f];
+    const pts = [[0, -1.6], [1.5, 0], [0, 0.9], [-1.5, 0]];
+    for (let i = 0; i < 4; i++) { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(pts[i][0], pts[i][1]); sh.lineTo(pts[(i + 1) % 4][0], pts[(i + 1) % 4][1]); sh.closePath(); const tri = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshStandardMaterial({ color: cols[i], side: THREE.DoubleSide, roughness: 0.7 })); tri.rotation.x = -Math.PI / 2; tri.position.y = 2.95; g.add(tri); }
+    box(g, 0.04, 0.04, 2.5, 0, 2.97, 0.35, mat(0x5a3a20)); box(g, 3.0, 0.04, 0.04, 0, 2.97, 0, mat(0x5a3a20));
+    for (let i = 0; i < 5; i++) { const bw = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.02, 0.1), new THREE.MeshStandardMaterial({ color: cols[i % 4], side: THREE.DoubleSide })); bw.position.set(Math.sin(i) * 0.1, 2.95 - i * 0.05, 1.1 + i * 0.32); g.add(bw); }
+    box(g, 0.04, 1.2, 0.04, -0.5, 2.3, 0, mat(0x222222)); box(g, 0.04, 1.2, 0.04, 0.5, 2.3, 0, mat(0x222222));
+  } else if (G.shape === 'umbrella') {
     const u = new THREE.Mesh(new THREE.ConeGeometry(1.8, 0.8, 8, 1, true), m1); u.position.y = 3.2; g.add(u);
     const u2 = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.27, 8, 1, true), m2); u2.position.y = 3.47; g.add(u2);
     box(g, 0.05, 1.6, 0.05, 0, 2.4, 0, mat(0x222222));
@@ -819,12 +928,31 @@ export function makeParachute(id = 'default') {
   const G = GLIDERS[id] || GLIDERS.default;
   const g = new THREE.Group();
   const segs = 8;
-  for (let i = 0; i < segs; i++) {
+  if (G.shape === 'rotor') {
+    // rotor pliant : pales qui tournent au-dessus du joueur (animées en jeu) au lieu d'une toile
+    const hub = new THREE.Group(); hub.position.y = 5.3; g.add(hub); g.userData.spin = hub;
+    const m1 = mat(G.c1), m2 = mat(G.c2);
+    for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; const bl = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.05, 0.32), m1); bl.position.set(Math.cos(a) * 1.25, 0, Math.sin(a) * 1.25); bl.rotation.y = -a; bl.rotation.x = 0.08; hub.add(bl); const tp = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.06, 0.33), m2); tp.position.set(Math.cos(a) * 2.35, 0, Math.sin(a) * 2.35); tp.rotation.y = -a; hub.add(tp); }
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.3, 12), m2); cap.position.y = 5.3; g.add(cap);
+  }
+  // toile : la forme du planeur change son dessin
+  //  • bat : toile sombre à bord festonné (une voile sur deux plus courte) et nervures lumineuses
+  //  • kite : quatre couleurs de cerf-volant en alternance
+  const KITE = [G.c1, G.c2, 0xffd23f, 0x5fd35f];
+  for (let i = 0; i < segs && G.shape !== 'rotor'; i++) {
+    const bat = G.shape === 'bat';
+    const col = G.shape === 'kite' ? KITE[i % 4] : bat ? G.c1 : i % 2 ? G.c2 : G.c1;
     const gore = new THREE.Mesh(
-      new THREE.SphereGeometry(2.3, 3, 8, i / segs * Math.PI * 2, Math.PI * 2 / segs, 0, Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: i % 2 ? G.c2 : G.c1, side: THREE.DoubleSide, roughness: 0.8 })
+      new THREE.SphereGeometry(2.3, bat ? 6 : 3, 8, i / segs * Math.PI * 2, Math.PI * 2 / segs, 0, bat && i % 2 ? Math.PI * 0.4 : Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: col, side: THREE.DoubleSide, roughness: 0.8 })
     );
     gore.position.y = 5.2; g.add(gore);
+    if (bat) { // nervure lumineuse sur la couture
+      const a0 = i / segs * Math.PI * 2;
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(2.31, 0.035, 6, 16, Math.PI / 2), mat(G.c2, { emissive: G.c2, emissiveIntensity: 1.2 }));
+      // l'arc du tore (plan XY, de l'horizontale au sommet) est tourné sur la couture d'azimut a0
+      rib.rotation.set(0, Math.PI + a0, 0); rib.position.y = 5.2; g.add(rib);
+    }
   }
   // bonnet central + cordon de suspension
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.5, 8), mat(0x222831)); cap.position.y = 5.35; g.add(cap);
@@ -834,7 +962,8 @@ export function makeParachute(id = 'default') {
     l.position.copy(a).addScaledVector(d, 0.5); l.lookAt(b); l.rotateX(Math.PI / 2); g.add(l);
   };
   // 8 suspentes du bord de la toile vers le harnais au-dessus de la tête
-  for (let i = 0; i < 8; i++) {
+  if (G.shape === 'rotor') { line(0, 5.2, 0, 0, 2.05, 0); line(0.04, 5.2, 0, 0.04, 2.05, 0); }
+  else for (let i = 0; i < 8; i++) {
     const a = i / 8 * Math.PI * 2;
     line(Math.cos(a) * 2.25, 5.25, Math.sin(a) * 2.25, 0, 2.05, 0);
   }
@@ -1087,6 +1216,7 @@ export function poseEmote(P, id, t) {
   P.torso.rotation.set(0, 0, 0); P.head.rotation.set(0, 0, 0); relaxJoints(P);
   let y = 0;
   const s = Math.sin, c = Math.cos;
+  { const ex = poseExtra(P, id, t); if (ex !== null) return ex; }
   switch (id) {
     case 'salut': // bras levé, l'avant-bras fait coucou depuis le coude
       P.shR.rotation.set(0, 0, 2.3); P.elR.rotation.set(0, 0, 0.55 + s(t * 10) * 0.45); P.shL.rotation.set(0, 0, -0.15);
@@ -1206,6 +1336,47 @@ export function poseEmote(P, id, t) {
     }
   }
   return y;
+}
+// poses supplémentaires (nouvelles emotes)
+function poseExtra(P, id, t) {
+  const s = Math.sin; let y = 0;
+  if (id === 'helice') { // bras tendus qui tournent comme les pales d'un hélico, petits sauts
+    const a = t * 9;
+    P.shR.rotation.set(0, 0, 1.55); P.shL.rotation.set(0, 0, -1.55); P.elR.rotation.set(0, 0, 0); P.elL.rotation.set(0, 0, 0);
+    P.torso.rotation.y = a; P.head.rotation.y = -Math.sin(a) * 0.2;
+    P.hipL.rotation.set(0.1, 0, -0.1); P.hipR.rotation.set(0.1, 0, 0.1); P.kneeL.rotation.x = P.kneeR.rotation.x = -0.2;
+    y = Math.abs(s(t * 6)) * 0.06; return y;
+  }
+  if (id === 'vague') { // la vague : l'onde passe d'une main à l'autre à travers les épaules
+    const w = t * 6;
+    P.shR.rotation.set(0, 0, 1.5 + s(w) * 0.35); P.elR.rotation.set(0, 0, s(w - 0.8) * 0.7);
+    P.shL.rotation.set(0, 0, -1.5 + s(w - 2.2) * 0.35); P.elL.rotation.set(0, 0, s(w - 3.0) * 0.7);
+    P.torso.rotation.z = s(w - 1.6) * 0.12; P.head.rotation.z = s(w - 1.4) * 0.2;
+    P.hipL.rotation.set(0, 0, 0); P.hipR.rotation.set(0, 0, 0); P.kneeL.rotation.x = P.kneeR.rotation.x = -0.12 - Math.abs(s(w * 0.5)) * 0.15;
+    return y;
+  }
+  if (id === 'zen') { // lévitation : jambes en tailleur, mains sur les genoux, le corps flotte
+    P.hipL.rotation.set(1.45, 0, -0.75); P.hipR.rotation.set(1.45, 0, 0.75);
+    P.kneeL.rotation.x = -2.3; P.kneeR.rotation.x = -2.3;
+    P.shR.rotation.set(0.35, 0, 0.5); P.shL.rotation.set(0.35, 0, -0.5); P.elR.rotation.set(0.9, 0, 0); P.elL.rotation.set(0.9, 0, 0);
+    P.head.rotation.x = 0.1 + s(t * 1.2) * 0.04; P.torso.rotation.y = s(t * 0.6) * 0.15;
+    return 0.35 + s(t * 1.6) * 0.12;
+  }
+  return null;
+}
+// Expressions du visage : clignement, grimace de douleur, sourire / bouche ouverte
+// st = { blink 0..1, hurt 0..1, open 0..1 } ; tête construite par buildFace (userData.face)
+export function animFace(head, st) {
+  const F = head && head.userData.face; if (!F) return;
+  const b = st.blink || 0;
+  // paupière : descend du haut de l'œil (fermée à b = 1)
+  for (const l of F.lids) { l.visible = b > 0.05; if (l.visible) { l.scale.y = 0.042 * Math.max(0.2, b); l.position.y = 0.312 - 0.032 * b; } }
+  const h = st.hurt || 0, o = Math.max(st.open || 0, h * 0.8), hp = st.happy || 0;
+  // sourcils : froncés vers le centre quand on a mal, relevés quand on est content
+  for (const br of F.brows) { const B = br.userData.base; br.rotation.z = B.rz + B.sx * 0.38 * h - B.sx * 0.12 * hp; br.position.y = B.y - 0.018 * h + 0.014 * hp; }
+  // bouche : la lèvre inférieure descend et l'intérieur sombre apparaît
+  if (F.mouth) F.mouth.position.y = F.mouth.userData.base - 0.032 * o;
+  if (F.inner) F.inner.scale.y = F.inner.userData.base + 0.026 * o;
 }
 export function poseIdle(P, t) {
   P.torso.rotation.set(0, 0, 0); P.head.rotation.set(0, Math.sin(t * 0.7) * 0.15, 0); relaxJoints(P);

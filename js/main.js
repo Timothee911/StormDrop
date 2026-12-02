@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { terrainH, POIS, ISLAND_R, OVAL_X, OVAL_Z, WORLD_R, CELL, mulberry32, fbm, vnoise, coastR, inPOI, biomeW, biomeAt, BIOME_NAMES, GROTTO, inGrotto, grottoCamCeil, grottoCamFloor, AGENCY_BASE, AGENCY_K, inAgencyBasement } from './world.js';
-import { initAudio, sfx, setVolumes, playMusic, stopMusic } from './audio.js';
+import { initAudio, sfx, setVolumes, playMusic, stopMusic, setWind, setOcean, audioInfo } from './audio.js';
 import { loadSettings, saveSettings, settingsForm, keyLabel } from './settings.js';
 import { createOutline } from './outline.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildGun, SHARED_WEAPON_GEOS } from './weapons.js';
-import { SKINS, BACKPACKS, PICKAXES, GLIDERS, EMOTES, DEFAULT_LOADOUT, makeCharMesh as makeCharMeshCos, makePickaxe, poseEmote, relaxJoints, SHADOW_OUTFITS, SHADOW_OUTFIT_IDS } from './cosmetics.js';
+import { SKINS, BACKPACKS, PICKAXES, GLIDERS, EMOTES, DEFAULT_LOADOUT, makeCharMesh as makeCharMeshCos, makePickaxe, poseEmote, relaxJoints, animFace, SHADOW_OUTFITS, SHADOW_OUTFIT_IDS } from './cosmetics.js';
 
 // =====================================================================
 // Constants & data
@@ -2884,7 +2884,12 @@ function sfxAt(name, p, vol = 1) {
   const v = vol / (1 + dist / 18);
   const rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
   const pan = dist > 0.1 ? (dx * rx + dz * rz) / dist : 0;
-  sfx(name, v, pan * 0.8);
+  // son 3D : les sons lointains perdent leurs aigus, ceux de derrière sont un peu étouffés,
+  // et l'écho grandit avec la distance (ou fortement dans la Grotte)
+  const fwd = dist > 0.1 ? (dx * -Math.sin(camYaw) + dz * -Math.cos(camYaw)) / dist : 1;
+  let lp = 20000 / (1 + Math.max(0, dist - 6) / 22); if (fwd < -0.2) lp *= 0.7;
+  const cave = SND.cave ? 0.55 : 0;
+  sfx(name, v, pan * 0.8, { lp, rev: Math.min(0.55, dist / 140) + cave });
 }
 
 // =====================================================================
@@ -3840,6 +3845,7 @@ function fire(ch, origin, dir, ads) {
     const hit = castRay(origin, _dir, W.range, ch);
     const end = hit ? hit.point : _v1.copy(origin).addScaledVector(_dir, W.range);
     if (ch.isPlayer || ch.pos.distanceToSquared(player.pos) < 14400) tracer(muzzle, end, ch.isPlayer ? 0xfff1a8 : 0xffb070);
+    if (!ch.isPlayer && player.alive && !(hit && hit.type === 'char' && hit.char === player)) bulletWhiz(origin, end);
     if (!hit) continue;
     // explosion (Arc Ka-Boom) : dégâts de zone au point d'impact
     if (W.aoe) { explodeAt(hit.point, W.aoeDmg, W.aoe, ch, W.name); anyHit = true; continue; }
@@ -3874,6 +3880,18 @@ function fire(ch, origin, dir, ads) {
   return true;
 }
 let recoil = 0, recoilX = 0;
+// balle ennemie qui passe à moins de 2,5 m de la tête du joueur : sifflement, du côté où elle passe
+const SND = { cave: false, heartT: 0, whizT: 0, oceanT: 0, ocean: 0, finalOn: false, drop: false };
+function bulletWhiz(a, b) {
+  if (SND.whizT > 0) return;
+  const hx = player.pos.x, hy = player.pos.y + 1.5, hz = player.pos.z;
+  const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, L2 = abx * abx + aby * aby + abz * abz; if (L2 < 1) return;
+  const t = Math.max(0, Math.min(1, ((hx - a.x) * abx + (hy - a.y) * aby + (hz - a.z) * abz) / L2));
+  const cx = a.x + abx * t - hx, cy = a.y + aby * t - hy, cz = a.z + abz * t - hz;
+  const d = Math.sqrt(cx * cx + cy * cy + cz * cz); if (d > 2.5 || t <= 0.02 || t >= 0.995) return;
+  const rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+  SND.whizT = 0.12; sfx('whiz', 0.65 * (1 - d / 3), Math.max(-1, Math.min(1, (cx * rx + cz * rz) / Math.max(0.3, d))));
+}
 // =====================================================================
 // Sensations de jeu : caméra vivante, impacts, douilles, flou de vitesse, lueur, rayons de soleil
 // =====================================================================
@@ -3907,7 +3925,7 @@ function updateCasings(dt) {
     c.life -= dt; if (c.life <= 0) { caseIM.setMatrixAt(i, ZERO_M); continue; }
     c.v.y -= 18 * dt; c.p.addScaledVector(c.v, dt);
     const gy = terrainH(c.p.x, c.p.z) + 0.02;
-    if (c.p.y < gy) { c.p.y = gy; if (c.v.y < -1) { c.v.y *= -0.35; c.v.x *= 0.55; c.v.z *= 0.55; c.r.multiplyScalar(0.5); } else { c.v.set(0, 0, 0); c.r.set(0, 0, 0); } }
+    if (c.p.y < gy) { c.p.y = gy; if (c.v.y < -1) { if (c.v.y < -3 && MR() < 0.5) sfxAt('casing', c.p, 0.5); c.v.y *= -0.35; c.v.x *= 0.55; c.v.z *= 0.55; c.r.multiplyScalar(0.5); } else { c.v.set(0, 0, 0); c.r.set(0, 0, 0); } }
     dummy.position.copy(c.p); dummy.rotation.x += c.r.x * dt; dummy.rotation.y += c.r.y * dt; dummy.rotation.z += c.r.z * dt;
     const k = c.s * Math.min(1, c.life * 3.5); dummy.scale.set(k, k, k); dummy.updateMatrix(); caseIM.setMatrixAt(i, dummy.matrix);
   }
@@ -3941,8 +3959,8 @@ function updateFeel(dt) {
   FEEL.blur = lerp(FEEL.blur, bt, Math.min(1, dt * (bt > FEEL.blur ? 4 : 7)));
   F.blur = FEEL.blur;
   // aberration chromatique et flash de dégâts
-  F.ca = on ? hurtFlash * 0.03 + FEEL.killPulse * 0.007 + (camUnderwater ? 0.002 : 0) : 0;
-  F.flash = on ? hurtFlash * 0.2 : 0;
+  F.ca = on ? hurtFlash * 0.024 + FEEL.killPulse * 0.007 + (camUnderwater ? 0.002 : 0) : 0;
+  F.flash = on ? hurtFlash * 0.14 : 0;
   // rayons de soleil : seulement quand le soleil est devant la caméra et que le joueur est à l'air libre
   camera.updateMatrixWorld();
   const sd = skyMat.uniforms.sunDir.value;
@@ -3958,6 +3976,39 @@ function updateFeel(dt) {
     FEEL.slideDust -= dt; if (FEEL.slideDust <= 0) { FEEL.slideDust = 0.045; burst(_v1.set(player.pos.x, player.pos.y + 0.08, player.pos.z), stepSound(player) === 'step_snow' ? 0xf4f8ff : 0xd8c8a0, 3, 2.2, 0.16, -0.05, 0.55); }
   }
   updateCasings(dt);
+  updateSoundscape(dt, alive, lowHp);
+}
+function updateSoundscape(dt, alive, lowHp) {
+  SND.whizT = Math.max(0, SND.whizT - dt);
+  SND.cave = !!(player && inGrotto(camera.position.x, camera.position.z) && camera.position.y < terrainH(camera.position.x, camera.position.z) + 1);
+  // battements de cœur quand il reste peu de vie
+  if (alive && lowHp > 0 && !player.downed) { SND.heartT -= dt; if (SND.heartT <= 0) { SND.heartT = 1.05 - lowHp * 0.4; sfx('heart', 0.25 + lowHp * 0.45); } } else SND.heartT = 0.3;
+  // vent : chute libre, planeur, véhicule rapide
+  let w = 0;
+  if (alive && !camUnderwater) {
+    if (player.mode === 'fall') w = 0.35 + Math.min(0.65, Math.max(0, -player.vel.y - 10) / 50);
+    else if (player.mode === 'glide') w = 0.3;
+    else if (player.mode === 'drive' && player.vehicle) w = Math.min(0.5, Math.abs(player.vehicle.speed) / 60);
+    else if (player.mode === 'bus') w = 0.15;
+  }
+  setWind(w);
+  // mer : ressac quand on est près du rivage
+  SND.oceanT -= dt;
+  if (SND.oceanT <= 0) {
+    SND.oceanT = 0.5; let o = 0;
+    if (player && state === 'playing' && player.mode !== 'bus' && player.mode !== 'fall' && !SND.cave) {
+      const px = camera.position.x, pz = camera.position.z; let wet = 0;
+      for (let i = 0; i < 8; i++) { const a = i * 0.785; for (const r of [12, 30]) if (terrainH(px + Math.cos(a) * r, pz + Math.sin(a) * r) < -0.4) wet += r === 12 ? 1.4 : 0.6; }
+      o = Math.min(1, wet / 8) * Math.max(0, 1 - Math.max(0, camera.position.y - 6) / 40);
+    }
+    SND.ocean = o;
+  }
+  setOcean(SND.ocean);
+  // musique de fin de partie : 10 survivants ou moins, ou dernières zones
+  if (alive && !SND.finalOn && !top1Pending) {
+    const n = chars.filter((c) => c.alive && !c.hench).length;
+    if (n <= 10 || storm.phase >= PHASES.length - 2) { SND.finalOn = true; playMusic('final'); }
+  }
 }
 // application à la caméra (après lookAt) : ballant de course, inclinaison dans les virages, creux à l'atterrissage
 function applyCamFeel(dt) {
@@ -4049,9 +4100,9 @@ function damageChar(t, dmg, attacker, head, wname, silent) {
   let shieldHit = t.shield > 0; const orig = dmg;
   if (attacker && attacker.isPlayer && !silent) dmgNumber(_hp.copy(t.pos).add(_v2.set(0, 1.6, 0)), orig, head ? 'head' : shieldHit ? 'shield' : '');
   shieldHit = false;
-  if (t.shield > 0) { const s = Math.min(t.shield, dmg); t.shield -= s; dmg -= s; shieldHit = true; if (t.shield <= 0 && attacker && attacker.isPlayer) sfx('break', 0.35); }
+  if (t.shield > 0) { const s = Math.min(t.shield, dmg); t.shield -= s; dmg -= s; shieldHit = true; if (t.shield <= 0) { if (attacker && attacker.isPlayer) { sfx('shieldbreak', 0.5); burst(_v1.copy(t.pos).add(_v2.set(0, 1.2, 0)), 0x9fe3ff, 16, 5, 0.12, 0.6, 0.6, 2.2); } if (t.isPlayer) { sfx('shieldbreak', 0.8); uiShieldBreak(); } } }
   t.hp -= dmg;
-  t.lastHitBy = attacker; t.hurtT = 0.3;
+  t.lastHitBy = attacker; t.hurtT = 0.3; t.lastHead = !!head; t.hurtSide = MR() < 0.5 ? -1 : 1;
   if (t.isPlayer) { hurtFlash = 0.6; sfx('hurt', 0.7); if (attacker) { hurtDir = Math.atan2(attacker.pos.x - t.pos.x, attacker.pos.z - t.pos.z); hurtDirT = 1.3; } if (t.disguise) setDisguise(t, false, true); }
   else onBotDamaged(t, attacker);
   if (t.hp <= 0) { if (canGoDown(t)) { goDown(t, attacker); return true; } kill(t, attacker, wname); return true; }
@@ -4149,7 +4200,7 @@ function kill(t, attacker, wname) {
     addXP('Ombre éliminée', 60);
   }
   t.slots = [t.slots[0], null, null, null, null, null];
-  if (attacker && attacker.isPlayer && t !== attacker && !t.hench) { sfx('elim', 0.7); showCenter(`${t.name} éliminé`, `${alive} joueurs restants`, 1.8); addXP('Élimination', 250); }
+  if (attacker && attacker.isPlayer && t !== attacker && !t.hench) { sfx('elim', 0.7); showElimCard(t, wname, alive); addXP('Élimination', 250); }
   if (player.alive && !t.isPlayer) for (const [n, x] of [[25, 150], [10, 350], [5, 600]]) if (alive <= n && !milestones[n]) { milestones[n] = true; addXP('Top ' + n, x); }
   if (t.vehicle) { t.vehicle.driver = null; t.vehicle = null; updateVehicleHUD(); }
   const teams = aliveTeams();
@@ -4158,7 +4209,7 @@ function kill(t, attacker, wname) {
     const mateAlive = mates.find((m) => m.alive);
     placement = teams.has(0) ? 0 : teams.size + 1;
     spectateTarget = mateAlive || (attacker && attacker !== t && attacker.alive ? attacker : null);
-    if (!mateAlive) { finalizeXP(); setTimeout(() => endGame(false), spectateTarget ? 4200 : 1800); }
+    if (!mateAlive) { finalizeXP(); playMusic('defeat'); setWind(0); setTimeout(() => endGame(false), spectateTarget ? 4200 : 1800); }
     else showCenter('ÉLIMINÉ', `Tu regardes ${mateAlive.name} — ton équipe est encore en jeu`, 3);
   } else {
     if (t.hench && teams.size === 1 && teams.has(0)) { /* les hommes de main ne déclenchent pas la victoire */ }
@@ -4606,7 +4657,7 @@ function jumpFromBus(ch) {
   ch.pos.copy(bus.pos).add(_v1.set(0, -3, 0));
   ch.vel.copy(bus.dir).multiplyScalar(12); ch.vel.y = -4;
   if (ch.isPlayer) { mates.forEach((m, i) => { if (m.mode === 'bus') m.jumpAt = Math.min(bus.t / bus.dur + 0.008 * (i + 1), 0.99); });
-    sfx('whoosh', 0.6); stopMusic(); document.getElementById('busHint').style.display = 'none'; showCenter('', IS_TOUCH ? 'Regarde vers le bas pour plonger · SAUT ouvre le parachute' : `Plonge en regardant vers le bas · <kbd>${keyLabel(BIND.back)}</kbd> pour freiner · <kbd>${keyLabel(BIND.jump)}</kbd> ouvre le planeur`, 4); }
+    sfx('whoosh', 0.6); playMusic('drop'); SND.drop = true; document.getElementById('busHint').style.display = 'none'; showCenter('', IS_TOUCH ? 'Regarde vers le bas pour plonger · SAUT ouvre le parachute' : `Plonge en regardant vers le bas · <kbd>${keyLabel(BIND.back)}</kbd> pour freiner · <kbd>${keyLabel(BIND.jump)}</kbd> ouvre le planeur`, 4); }
 }
 function deployGlider(ch) {
   if (ch.mode !== 'fall' && !(ch.mode === 'ground' && !ch.grounded)) return;
@@ -7423,6 +7474,8 @@ function startVictory() {
   document.getElementById('bigmap').classList.add('hidden');
   startConfetti();
   sfx('victory', 0.9); playMusic('victory');
+  // danse de la victoire : l'emote équipée, face à la caméra, après le ralenti
+  setTimeout(() => { if (victoryCam && player.alive) { player.emoting = { id: LOAD.emote || 'danse', t: 0 }; player.emoteYaw = camYaw; } }, 900);
   endGame(true); // les stats s'affichent directement, avec TOP 1 en gros
 }
 function endGame(won) {
@@ -7623,7 +7676,7 @@ function pickupItem(ch, L) {
   }
   ch.slots[slot] = it; removeLoot(L);
   if (ch.isPlayer) {
-    sfx('pickup', 0.5);
+    sfx('pickup', 0.5); pickToast(it);
     if (it.kind === 'weapon' && (ch.cur === 0 || slot === ch.cur)) { ch.cur = slot; }
     ch.reloading = 0; updateHotbar();
   }
@@ -7719,7 +7772,7 @@ function updatePlayer(dt) {
   if (p.mode === 'drive') { driveVehicle(p, dt); return; }
   if (p.mode === 'fall' || p.mode === 'glide') {
     airControl(p, wish, dt); physics(p, dt);
-    if (p.grounded) { p.mode = 'ground'; p.manualFall = false; p.parts.glider.visible = false; p.landT = 0.5; p.cool = Math.max(p.cool, 0.3); p.vel.y = 0; sfx('land', 0.6); FEEL.landDip = 0.35; FEEL.kickFov = 0; shake = Math.max(shake, 0.3); if (stepSound(p) === 'step_snow') { burst(_v1.set(p.pos.x, p.pos.y + 0.1, p.pos.z), 0xf4f8ff, 18, 4.2, 0.16, 0.5, 0.8); addFootprint(p); addFootprint(p); } const poi = inPOI(p.pos.x, p.pos.z, 10); showCenter(poi ? poi.name.toUpperCase() : '', 'Fouille les maisons et les coffres', 2.2); }
+    if (p.grounded) { p.mode = 'ground'; p.manualFall = false; p.parts.glider.visible = false; p.landT = 0.5; p.cool = Math.max(p.cool, 0.3); p.vel.y = 0; sfx('land', 0.6); if (SND.drop) { SND.drop = false; setTimeout(() => { if (!SND.finalOn && state === 'playing') stopMusic(4); }, 5000); } FEEL.landDip = 0.35; FEEL.kickFov = 0; shake = Math.max(shake, 0.3); if (stepSound(p) === 'step_snow') { burst(_v1.set(p.pos.x, p.pos.y + 0.1, p.pos.z), 0xf4f8ff, 18, 4.2, 0.16, 0.5, 0.8); addFootprint(p); addFootprint(p); } const poi = inPOI(p.pos.x, p.pos.z, 10); showCenter(poi ? poi.name.toUpperCase() : '', 'Fouille les maisons et les coffres', 2.2); }
     return;
   }
   if (p.downed) { // à terre : on rampe, rien d'autre
@@ -7890,7 +7943,24 @@ function updateChar(ch, dt) {
   }
   ch.wasInWaterFX = ch.inWater;
   animateChar(ch, dt);
+  charOverlay(ch, dt);
   if (ch.disguise) syncDisguise(ch);
+}
+// Couche d'animation par-dessus la pose : sursaut quand on est touché, visage vivant
+// (clignements, grimace, bouche ouverte en chute libre et pendant les emotes), rotor du planeur
+function charOverlay(ch, dt) {
+  const P = ch.parts; if (!P || !ch.mesh.visible) return;
+  if (P.glider.visible && P.glider.userData.spin) P.glider.userData.spin.rotation.y += dt * 16;
+  if (!(ch.isPlayer || ch.camD2 < 900)) return;
+  // sursaut : buste qui part en arrière, tête qui encaisse, du côté opposé au tir
+  const hk = ch.hurtT > 0 && ch.alive && !ch.downed && ch.mode === 'ground' && !ch.emoting ? ch.hurtT / 0.3 : 0;
+  if (hk > 0) { const e = Math.sin(hk * Math.PI) ; P.torso.rotation.x -= 0.2 * e; P.head.rotation.x -= 0.25 * e; P.torso.rotation.z += (ch.hurtSide || 1) * 0.1 * e; P.shR.rotation.x -= 0.25 * e; P.shL.rotation.x -= 0.25 * e; }
+  // clignements toutes les 2 à 5 s
+  ch.blinkT = (ch.blinkT ?? 1 + MR() * 3) - dt;
+  let blink = 0; if (ch.blinkT < 0.14) { blink = Math.sin(Math.max(0, ch.blinkT) / 0.14 * Math.PI); if (ch.blinkT <= 0) ch.blinkT = 2 + MR() * 3; }
+  const happy = ch.emoting || (victoryCam && ch.isPlayer) ? 1 : 0;
+  const open = ch.mode === 'fall' && ch.vel.y < -25 ? 0.9 : ch.emoting ? 0.35 + 0.35 * Math.abs(Math.sin((ch.emoting.t || 0) * 5)) : 0;
+  animFace(P.head, { blink: ch.alive ? blink : 1, hurt: ch.alive ? hk : 0, open, happy });
 }
 // Effets de nage : sillage en V et écume aux mains (crawl), petits anneaux sur
 // place, bulles qui remontent en plongée et après un grand plongeon.
@@ -8022,7 +8092,7 @@ function animateChar(ch, dt) {
   if (ch.emoting) {
     const y = poseEmote(P, ch.emoting.id, ch.emoting.t);
     m.position.y += y;
-    if (ch.isPlayer) m.rotation.y = state === 'victory' && ch.emoting ? (ch.emoteYaw ?? (ch.emoteYaw = camYaw + Math.PI)) : camYaw + Math.PI;
+    if (ch.isPlayer) m.rotation.y = (state === 'victory' || victoryCam) && ch.emoting ? (ch.emoteYaw ?? (ch.emoteYaw = camYaw + Math.PI)) : camYaw + Math.PI;
     return;
   }
   P.head.rotation.set(0, 0, 0);
@@ -8279,7 +8349,7 @@ function updateStorm(dt) {
     if (storm.phase < PHASES.length) {
     storm.timer -= dt;
     const P = PHASES[storm.phase];
-    if (storm.stage === 'wait' && storm.timer <= 0) { storm.stage = 'shrink'; storm.timer = P.shrink; storm.sx = storm.cx; storm.sz = storm.cz; storm.sr = storm.r; showCenter('LA TEMPÊTE SE REFERME', '', 2.5); sfx('warn', 0.6); }
+    if (storm.stage === 'wait' && storm.timer <= 0) { storm.stage = 'shrink'; storm.timer = P.shrink; storm.sx = storm.cx; storm.sz = storm.cz; storm.sr = storm.r; showCenter('LA TEMPÊTE SE REFERME', '', 2.5); sfx('warn', 0.6); sfx('stormclose', 0.7); }
     else if (storm.stage === 'shrink') {
       const t = 1 - Math.max(0, storm.timer) / P.shrink;
       storm.cx = lerp(storm.sx, storm.nx, t); storm.cz = lerp(storm.sz, storm.nz, t); storm.r = lerp(storm.sr, storm.nr, t);
@@ -8361,6 +8431,8 @@ function updateCamera(dt) {
     const gy = Math.max(pivot.y + 0.5, terrainH(pivot.x + fx * cd, pivot.z + fz * cd) + 0.4);
     camera.position.set(pivot.x + fx * cd, gy, pivot.z + fz * cd);
     camTarget.copy(pivot).add(_v1.set(0, -0.15, 0));
+    // écran large : le perso est cadré sur le tiers gauche, les stats occupent la droite
+    if (window.innerWidth > 900 && state === 'over') { const off = 1.55 * cd / 5; camTarget.x += fz * off; camTarget.z += -fx * off; }
     camera.lookAt(camTarget);
     if (Math.abs(camera.fov - SET.fov) > 0.01) { camera.fov = SET.fov; camera.updateProjectionMatrix(); }
     player.mesh.visible = true;
@@ -8613,6 +8685,33 @@ function updateMatFly(dt) {
   if (flush) updateHUDStatic();
 }
 let centerT = 0;
+// carte d'élimination (nom, arme, distance, XP) + séries rapprochées (double, triple…)
+const STREAK_NAMES = ['', '', 'DOUBLE ÉLIMINATION', 'TRIPLE ÉLIMINATION', 'QUADRUPLE ÉLIMINATION'];
+const UI = { streakN: 0, streakT: 0 };
+const SKULL_SVG = '<svg viewBox="0 0 24 24"><path d="M12 2C7 2 3.5 5.6 3.5 10.2c0 2.6 1.2 4.6 3 5.9V19a1 1 0 0 0 1 1h1.5v-2h2v2h2v-2h2v2h1.5a1 1 0 0 0 1-1v-2.9c1.8-1.3 3-3.3 3-5.9C20.5 5.6 17 2 12 2zm-3.6 11.2a2.1 2.1 0 1 1 0-4.2 2.1 2.1 0 0 1 0 4.2zm7.2 0a2.1 2.1 0 1 1 0-4.2 2.1 2.1 0 0 1 0 4.2z"/></svg>';
+function restartAnim(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+function showElimCard(t, wname, alive) {
+  const now = gameT; UI.streakN = now - UI.streakT < 7 ? UI.streakN + 1 : 1; UI.streakT = now;
+  const dist = Math.round(t.pos.distanceTo(player.pos)), head = !!t.lastHead;
+  const c = $('elimCard');
+  c.innerHTML = `<div class="ec-ico">${SKULL_SVG}</div><div class="ec-txt"><small>${head ? 'TIR À LA TÊTE · ' : ''}ÉLIMINATION</small><b>${t.name}</b><em>${wname || 'Élimination'} · ${dist} m · ${alive} restants</em></div><div class="ec-xp">+250</div>`;
+  c.classList.toggle('head', head); restartAnim(c, 'on');
+  if (UI.streakN >= 2) { const st = $('streak'); st.textContent = STREAK_NAMES[UI.streakN] || `SÉRIE ×${UI.streakN}`; restartAnim(st, 'on'); sfx('streak', 0.5); addXP('Série d\u2019éliminations', 50 * UI.streakN); }
+  const k = $('killsN'); if (k) restartAnim(k.closest('.count') || k, 'bump');
+}
+// notification de ramassage avec la couleur de rareté ; son spécial pour épique et mieux
+function pickToast(it) {
+  if (!it || (it.kind !== 'weapon' && it.kind !== 'consum')) return;
+  const r = it.kind === 'weapon' ? it.rarity : (it.id === 'shieldL' || it.id === 'medkit') ? 2 : 1;
+  const R = RAR[r], nm = it.kind === 'weapon' ? WEAPONS[it.id].name : CONSUM[it.id].name;
+  const box = $('pickToasts'); const d = document.createElement('div');
+  d.className = 'ptoast' + (r >= 3 ? ' hi' : ''); d.style.setProperty('--rc', R.css);
+  d.innerHTML = `<div class="pt-ico">${ICONS[it.id] || ''}</div><div><small>${R.name}${it.kind === 'consum' ? ' · ×' + it.count : ''}</small><b>${nm}</b></div>`;
+  box.prepend(d); while (box.children.length > 3) box.lastChild.remove();
+  setTimeout(() => d.remove(), 2900);
+  if (r >= 3) sfx('rare', 0.45);
+}
+function uiShieldBreak() { const b = $('bars'); restartAnim(b, 'sbreak'); restartAnim($('shieldBreak'), 'on'); }
 function showCenter(title, sub, dur = 2) {
   const c = $('centerMsg'); c.innerHTML = `${title}${sub ? `<small>${sub}</small>` : ''}`; c.style.opacity = 1; centerT = dur;
 }
@@ -9842,7 +9941,7 @@ window.__game = { structs, rebuildHouse, towers, outline,
   ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
   PHASES, stormDamageFor, get playerTotal() { return PLAYER_TOTAL; }, propCols, binds: BIND, settings: SET, get busEnded() { return bus.ended; }, matGain, matFlights: () => matFlights.length, pickTrailPool, goDown, reviveChar, canGoDown, ping, pingAhead, get marker() { return marker; },
   // capture libre (QA visuelle) : rendu depuis un point de vue arbitraire
-  FEEL, SET, bulletImpact, updateFeel,
+  FEEL, SET, SND, UI, showElimCard, pickToast, uiShieldBreak, bulletImpact, updateFeel, bulletWhiz, audioInfo, sfx,
   snapPost: (x, y, z, lx, ly, lz) => { const p0 = camera.position.clone(), q0 = camera.quaternion.clone(); camera.position.set(x, y, z); camera.lookAt(lx, ly, lz); camera.updateMatrixWorld(); updateFeel(0.016); syncLin(); outline.render(scene, camera); const u = renderer.domElement.toDataURL('image/png'); camera.position.copy(p0); camera.quaternion.copy(q0); return u; },
   snap: (x, y, z, lx, ly, lz) => { const p0 = camera.position.clone(), q0 = camera.quaternion.clone(); camera.position.set(x, y, z); camera.lookAt(lx, ly, lz); camera.updateMatrixWorld(); renderer.render(scene, camera); const u = renderer.domElement.toDataURL('image/png'); camera.position.copy(p0); camera.quaternion.copy(q0); return u; } };
 // storm est aussi exposé directement : window.__game.storm

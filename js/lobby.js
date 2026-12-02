@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createOutline } from './outline.js';
 import { loadSettings, saveSettings, settingsForm } from './settings.js';
 import { initAudio, playMusic, stopMusic, setVolumes, sfx } from './audio.js';
-import { RARITIES, SKINS, BACKPACKS, PICKAXES, GLIDERS, EMOTES, CATS, DEFAULT_LOADOUT, makeCharMesh, makeBackpack, makePickaxe, makeGlider, makeParachute, poseEmote, poseIdle, mat } from './cosmetics.js';
+import { RARITIES, SKINS, BACKPACKS, PICKAXES, GLIDERS, EMOTES, CATS, DEFAULT_LOADOUT, NEW_ITEMS, makeCharMesh, makeBackpack, makePickaxe, makeGlider, makeParachute, poseEmote, poseIdle, mat } from './cosmetics.js';
 
 const $ = (id) => document.getElementById(id);
 const XP_PER_LEVEL = 10000;
@@ -286,7 +286,7 @@ function showStageItem(r) {
     return;
   }
   if (r.cat === 'pickaxe') { stageItem = new THREE.Group(); const pk = makePickaxe(r.id); pk.rotation.x = Math.PI / 2; pk.position.y = -0.25; const w = new THREE.Group(); w.add(pk); w.rotation.z = 0.4; stageItem.add(w); }
-  if (r.cat === 'glider') { stageItem = makeParachute(r.id); stageItem.position.set(0, -2.0, 0); stageItem.scale.setScalar(0.8); }
+  if (r.cat === 'glider') { stageItem = makeParachute(r.id); stageItem.position.set(0, -1.55, 0); stageItem.scale.setScalar(0.56); stageItem.rotation.x = 0.35; }
   charM.group.visible = false; plat.add(stageItem);
 }
 function resetStage() { if (stageItem) { plat.remove(stageItem); stageItem = null; } buildChar(); }
@@ -332,7 +332,7 @@ function loop() {
     charM.group.rotation.y = charYaw;
     charM.torso.traverse((o) => { if (o.userData.float) o.position.y = 0.55 + Math.sin(clockT * 2) * 0.06; });
   }
-  if (stageItem) stageItem.rotation.y += dt * 0.6;
+  if (stageItem) { stageItem.rotation.y += dt * 0.6; if (stageItem.userData.spin) stageItem.userData.spin.rotation.y += dt * 12; }
   ring.material.opacity = 0.6 + Math.sin(clockT * 2) * 0.3;
   sparks.rotation.y += dt * 0.05;
   const pa = sparkGeo.attributes.position; for (let i = 0; i < SP; i++) { let yy = pa.getY(i) + dt * 0.25; if (yy > 3.6) yy = 0; pa.setY(i, yy); } pa.needsUpdate = true;
@@ -740,8 +740,10 @@ function lockerDetail(id) {
 // SHOP -----------------------------------------------------------------------
 function shopToday() {
   const rnd = seeded(hashStr(todayKey()));
-  const pool = SHOP_POOL.slice();
+  let pool = SHOP_POOL.slice();
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  // nouveautés de la saison en tête de rotation tant qu'elles ne sont pas achetées
+  pool = [...pool.filter((p) => NEW_ITEMS.has(p.cat + ':' + p.id) && !S.owned.has(p.cat + ':' + p.id)), ...pool.filter((p) => !NEW_ITEMS.has(p.cat + ':' + p.id) || S.owned.has(p.cat + ':' + p.id))];
   // Kaia Volt est toujours en vedette tant qu'elle n'est pas achetée (elle sort alors du pool)
   const skins = [...pool.filter((p) => p.cat === 'skin' && p.id === 'kaia'), ...pool.filter((p) => p.cat === 'skin' && p.id !== 'kaia')];
   const featured = skins.slice(0, 3).map((p) => ({ ...p, featured: true }));
@@ -760,7 +762,7 @@ function shopToday() {
 }
 function shopCard(p) {
   const it = itemOf(p.cat, p.id), own = S.owned.has(p.cat + ':' + p.id), RR = RARITIES[it.rarity];
-  return `<div class="sitem r-${it.rarity}" style="--rc:${RR.color}" data-c="${p.cat}" data-id="${p.id}" data-p="${p.price}"><img alt="" src="${thumb(p.cat, p.id)}">${own ? '<span class="si-owned">POSSÉDÉ</span>' : ''}<div class="si-bottom"><div class="si-name">${it.name}</div><div class="si-price"><i class="coin"></i><span>${fmt(p.price)}</span></div></div></div>`;
+  return `<div class="sitem r-${it.rarity}" style="--rc:${RR.color}" data-c="${p.cat}" data-id="${p.id}" data-p="${p.price}"><img alt="" src="${thumb(p.cat, p.id)}">${own ? '<span class="si-owned">POSSÉDÉ</span>' : NEW_ITEMS.has(p.cat + ':' + p.id) ? '<span class="si-new">NOUVEAU</span>' : ''}<div class="si-bottom"><div class="si-name">${it.name}</div><div class="si-price"><i class="coin"></i><span>${fmt(p.price)}</span></div></div></div>`;
 }
 function renderShop() {
   const { featured, daily } = shopToday();
@@ -844,6 +846,14 @@ $('mpOk').onclick = () => { $('modeModal').classList.add('hidden'); updateTopbar
 // lobby music starts with the first interaction (browser autoplay rules)
 let audioOn = false;
 window.addEventListener('pointerdown', () => { if (audioOn) return; audioOn = true; initAudio(); setVolumes(S.settings.volume, S.settings.music); if (!inMatch) playMusic('lobby'); }, { capture: true });
+// sons d'interface : survol et clic des boutons, onglets et cartes du casier
+let lastHover = null, hoverT = 0;
+const UI_SEL = 'button, .tab, .cos-item, .item, [role="button"], .card, .mode-card, select';
+document.addEventListener('pointerover', (e) => {
+  if (!audioOn || inMatch) return; const el = e.target.closest && e.target.closest(UI_SEL); if (!el || el === lastHover) return;
+  lastHover = el; const now = performance.now(); if (now - hoverT < 45) return; hoverT = now; sfx('uihover', 0.5);
+});
+document.addEventListener('click', (e) => { if (!audioOn || inMatch) return; const el = e.target.closest && e.target.closest(UI_SEL); if (el) sfx('uiclick', 0.6); }, true);
 renderParty();
 $('settingsModal').onclick = (e) => { if (e.target.id === 'settingsModal') $('settingsModal').classList.add('hidden'); };
 

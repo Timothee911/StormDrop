@@ -1466,3 +1466,6 @@ body[data-tab="pass"].pass-cat #topbar { background: linear-gradient(180deg, rgb
   #page-pass .pass-content .pass-track .reward .lock, #page-pass .pass-content .pass-track .reward .check { top: 3px; }
   #page-pass .pass-content .pass-track .r-eclats .eclats-art { top: 0; }
 }
+
+.sitem .si-new { position: absolute; top: 8px; left: 8px; padding: 3px 8px; border-radius: 3px; background: #ffd23f; color: #1a1033; font: 400 14px var(--font-display, sans-serif); font-style: italic; letter-spacing: .5px; box-shadow: 0 3px 0 #9a5a00; animation: siNew 1.6s ease-in-out infinite; z-index: 2; }
+@keyframes siNew { 50% { transform: scale(1.08) rotate(-3deg); } }

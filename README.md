@@ -92,6 +92,30 @@ Refaite pour se rapprocher de la Grotte du Chapitre 2 Saison 2 :
   - passage nage, pataugeage, terre ferme ;
   - flocons et empreintes dans la neige.
 
+## Son, interface et personnages
+
+- **Son** :
+  - chaque tir, pas ou coup a une hauteur légèrement différente : rien ne sonne deux fois pareil ;
+  - **son 3D** : les sons lointains perdent leurs aigus, ceux de derrière sont étouffés, l'écho grandit avec la distance et devient fort dans la Grotte ;
+  - nouveaux sons : balle qui frôle la tête (du bon côté), bouclier brisé, battements de cœur quand la vie est basse, douilles qui tintent, grondement de la tempête qui se referme, objet épique ou légendaire ramassé, survol et clic des boutons du salon ;
+  - **ambiances** : vent en chute libre, en planeur et en véhicule ; ressac de la mer près du rivage ;
+  - **musiques** avec batterie et fondu enchaîné : salon, hélico, saut (énergique), fin de partie (10 survivants ou dernières zones), victoire, défaite.
+- **Interface** :
+  - **carte d'élimination** : nom, arme, distance, joueurs restants, +XP, marquée en or pour un tir à la tête ;
+  - **séries** : DOUBLE, TRIPLE, QUADRUPLE ÉLIMINATION (moins de 7 s entre deux éliminations), avec bonus d'XP ;
+  - **ramassage** : carte à la couleur de la rareté, qui brille pour l'épique et le légendaire ;
+  - **bouclier brisé** : la barre clignote et un message s'affiche ;
+  - **écran de victoire** : le personnage est cadré à gauche et danse son emote équipée face à la caméra ; les stats arrivent une à une sur la droite.
+- **Personnages** :
+  - **6 tenues** : Pilote d'Hélico, Chef Flambé, Viking des Glaces, Pêcheur du Récif, DJ Tempête, Esprit de Braise (chevelure de flammes) ;
+  - **3 planeurs** : Rotor Pliant (pales qui tournent), Aile de Nuit (toile festonnée aux nervures lumineuses), Cerf-volant Arc-en-ciel ;
+  - **2 pioches** : Ancre du Récif, Spatule du Chef ;
+  - **3 emotes** : Hélice, La Vague, Lévitation Zen ;
+  - les nouveautés sont en tête de la boutique avec un badge **NOUVEAU** ;
+  - **visages vivants** : clignements, grimace quand on est touché, bouche ouverte en chute libre et pendant les emotes ;
+  - **sursaut** du buste et de la tête quand on encaisse un tir.
+- Nouveau test : `.github/scripts/qa-son-ui-perso.cjs`.
+
 ## Rendu et sensations de jeu
 
 - **Post-traitement** (un seul passage plein écran, réglable dans Réglages → « Effets visuels ») :
