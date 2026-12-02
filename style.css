@@ -592,7 +592,7 @@ body.touch:has(#tPieces.on) #prompt { visibility: hidden; }
 .kf-ico.storm svg { fill: #b67bff; filter: drop-shadow(0 0 4px rgba(155, 77, 255, .7)); }
 
 /* ---- carte d'élimination : ruban rouge (or pour un tir à la tête) ---- */
-#elimCard { top: 65%; gap: 14px; padding: 9px 70px; border: 0; border-radius: 0; box-shadow: none;
+#elimCard { top: 61%; gap: 14px; padding: 9px 70px; border: 0; border-radius: 0; box-shadow: none;
   background: linear-gradient(90deg, rgba(200, 16, 46, 0), rgba(200, 16, 46, .9) 16%, rgba(120, 8, 50, .9) 84%, rgba(120, 8, 50, 0)); }
 #elimCard::before, #elimCard::after { content: ''; position: absolute; left: 14%; right: 14%; height: 2px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .85), transparent); }
 #elimCard::before { top: 0; } #elimCard::after { bottom: 0; }
@@ -767,7 +767,7 @@ body.touch #dodgeUI { width: 60px; margin-left: -30px; bottom: 34%; }
 @media (prefers-reduced-motion: reduce) { #medal.on, #evBanner.on { animation-timing-function: linear; } }
 
 /* v8 + médailles de série (play.js) : ruban jaune incliné au-dessus de la carte d'élimination */
-#medal { top: 55.5%; padding: 3px 60px 4px; background: linear-gradient(90deg, rgba(255, 210, 63, 0), rgba(255, 210, 63, .95) 14%, rgba(255, 176, 0, .95) 86%, rgba(255, 176, 0, 0)); box-shadow: 0 0 40px rgba(255, 190, 40, .3); white-space: nowrap; }
+#medal { top: 52.5%; padding: 3px 60px 4px; background: linear-gradient(90deg, rgba(255, 210, 63, 0), rgba(255, 210, 63, .95) 14%, rgba(255, 176, 0, .95) 86%, rgba(255, 176, 0, 0)); box-shadow: 0 0 40px rgba(255, 190, 40, .3); white-space: nowrap; }
 #medal b { display: inline; font-size: 32px; color: #24104d !important; text-shadow: none; }
 #medal span { margin-left: 12px; padding: 1px 9px; border-radius: 999px; background: #24104d; color: #ffd23f; text-shadow: none; vertical-align: 5px; }
 body.touch #medal { top: 29.5%; padding: 1px 34px 2px; } body.touch #medal b { font-size: 20px; } body.touch #medal span { font-size: 11px; vertical-align: 3px; }
