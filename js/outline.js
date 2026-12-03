@@ -18,6 +18,7 @@ uniform vec3 hazeCol; uniform vec3 sunCol; uniform vec3 sunUV; uniform float haz
 #ifdef AO
 uniform sampler2D tAO; uniform vec2 aoTexel;
 #endif
+float flGhost(vec2 p, float r) { float d = length(p * vec2(aspect, 1.0)); return (1.0 - smoothstep(r * 0.82, r, d)) * (0.35 + 0.65 * smoothstep(r * 0.3, r, d)); }
 #endif
 varying vec2 vUv;
 ${VIEWZ}
@@ -76,6 +77,23 @@ void main() {
   vec3 bl = texture2D(tBloomA, vUv).rgb * 0.55 + texture2D(tBloomB, vUv).rgb * 0.75;
   col += bl * bloomK;
   col += sunCol * texture2D(tRays, vUv).r * raysK;
+  // reflets d'objectif : fantômes colorés alignés sur l'axe soleil -> centre, et traînée
+  // horizontale ; ils s'éteignent dès qu'un nuage, un relief ou un mur cache le soleil
+  if (sunUV.z > 0.01) {
+    float occ = clamp(texture2D(tBloomA, sunUV.xy).a / 1.1, 0.0, 1.0) * sunUV.z;
+    if (occ > 0.01) {
+      vec2 ax = vec2(0.5) - sunUV.xy;
+      vec3 fl = vec3(0.0);
+      fl += vec3(1.0, 0.75, 0.35) * flGhost(vUv - (sunUV.xy + ax * 0.45), 0.035);
+      fl += vec3(0.35, 1.0, 0.75) * flGhost(vUv - (sunUV.xy + ax * 0.75), 0.06) * 0.7;
+      fl += vec3(0.75, 0.45, 1.0) * flGhost(vUv - (sunUV.xy + ax * 1.15), 0.025);
+      fl += vec3(1.0, 0.55, 0.3) * flGhost(vUv - (sunUV.xy + ax * 1.45), 0.1) * 0.45;
+      fl += vec3(0.4, 0.7, 1.0) * flGhost(vUv - (sunUV.xy + ax * 1.85), 0.045) * 0.8;
+      vec2 sq = vUv - sunUV.xy;
+      fl += sunCol * exp(-abs(sq.y) * 160.0) * exp(-abs(sq.x * aspect) * 2.6) * 0.9;
+      col += fl * occ * 0.22;
+    }
+  }
   // étalonnage : ombres légèrement bleutées, hautes lumières chaudes, couleurs plus franches
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col = mix(vec3(l), col, 1.06);

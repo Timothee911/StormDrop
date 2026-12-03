@@ -143,7 +143,7 @@ function syncPost() {
   _pSun.setRGB(1, lerp(0.9, 0.55, low), lerp(0.7, 0.28, low)).multiplyScalar(clamp(1 - n * 1.3, 0, 1)); U.sunCol.value.copy(_pSun);
   U.raysK.value = 0.06 + low * 0.24; U.bloomK.value = 0.42 + n * 0.5; U.nightK.value = n;
 }
-function syncLin() { const l = outline.linear ? 1 : 0; if (skyMat) skyMat.uniforms.lin.value = l; if (storm.mesh) storm.mesh.material.uniforms.lin.value = l; fx.linear = l; }
+function syncLin() { const l = outline.linear ? 1 : 0; if (skyMat) skyMat.uniforms.lin.value = l; CLOUD_U.lin.value = l; if (storm.mesh) storm.mesh.material.uniforms.lin.value = l; fx.linear = l; }
 const outline = createOutline(renderer, { enabled: !!SET.outline, width: SET.outlineW || 1, fadeNear: 70 * SET.viewDist, fadeFar: 260 * SET.viewDist, samples: LOWQ ? (SOFT_GPU || 'ontouchstart' in window ? 0 : 2) : HIGHQ && !WEAK_GPU ? 4 : 2, canvasAA: !SET.outline, strength: 0.8, fx: !SOFT_GPU && !(LOWQ && 'ontouchstart' in window), ao: LOWQ ? 0 : WEAK_GPU ? 5 : HIGHQ ? 12 : 8 });
 scene.add(camera);
 
@@ -187,10 +187,17 @@ let skyMat = null, sunDisc = null, stars = null;
         float az = max(dot(normalize(d.xz + 1e-4), normalize(sunDir.xz + 1e-4)), 0.0);
         c += vec3(1.0, 0.42, 0.14) * pow(az, 2.5) * exp(-hz * 6.0) * sunLow * 0.85;
         c += vec3(0.9, 0.35, 0.45) * pow(az, 1.5) * exp(-hz * 2.2) * sunLow * 0.18;
-        // halo de diffusion autour du soleil
+        // SOLEIL — grand halo d'atmosphère, couronne serrée, rayons qui tournent lentement
         float sd = max(dot(d, sunDir), 0.0);
-        vec3 gc = mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.93, 0.8), smoothstep(0.05, 0.5, sunDir.y));
-        c += gc * (pow(sd, 5.0) * 0.16 + pow(sd, 40.0) * 0.35 + pow(sd, 400.0) * 0.6) * glow * day;
+        vec3 gc = mix(vec3(1.0, 0.52, 0.22), vec3(1.0, 0.9, 0.74), smoothstep(0.05, 0.5, sunDir.y));
+        float sa = dot(d, sunDir) > 0.0 ? length(d - sunDir) : 2.0; // angle au soleil (corde, précise près du disque)
+        c += gc * (exp(-sa * 2.4) * 0.2 + exp(-sa * 10.0) * 0.32 + exp(-sa * 45.0) * 0.55) * glow * day * (1.0 - sunLow * 0.35);
+        {
+          vec3 su = normalize(cross(sunDir, vec3(0.0, 1.0, 0.0)) + vec3(1e-4, 0.0, 0.0)), sv = cross(su, sunDir);
+          float a = atan(dot(d, sv), dot(d, su));
+          float rays = pow(0.5 + 0.5 * sin(a * 9.0 + uT * 0.05), 7.0) * 0.6 + pow(0.5 + 0.5 * sin(a * 15.0 - uT * 0.035 + 1.3), 10.0) * 0.45;
+          c += gc * rays * exp(-sa * 6.5) * smoothstep(0.03, 0.09, sa) * 0.3 * glow * day * (1.0 - sunLow * 0.5);
+        }
         // cirrus : voiles étirés, projetés sur un plafond d'altitude
         if (h > 0.0) {
           vec2 uv = d.xz / (h + 0.12);
@@ -233,9 +240,13 @@ let skyMat = null, sunDisc = null, stars = null;
           c = mix(c, moon, disc * smoothstep(0.0, 0.3, uNight + 0.15));
         }
         c += vec3(0.55, 0.62, 0.85) * (pow(max(md, 0.0), 300.0) * 0.25 + pow(max(md, 0.0), 30.0) * 0.06) * uNight;
-        // disque du soleil (bord assombri)
-        float sdisc = smoothstep(0.99955, 0.99975, sd);
-        c = mix(c, vec3(1.0, 0.96, 0.86) * mix(2.2, 1.6, sunLow) * (0.85 + 0.15 * smoothstep(0.99955, 0.99995, sd)), sdisc * day);
+        // disque du soleil : cœur blanc éclatant, bord doré, plus gros et orangé au ras de l'horizon,
+        // cerclé d'une couronne lumineuse
+        float rs = 0.028 + sunLow * 0.014;
+        float sdisc = 1.0 - smoothstep(rs - 0.0012, rs + 0.0012, sa);
+        vec3 core = mix(vec3(1.0, 0.98, 0.92) * 3.2, vec3(1.0, 0.62, 0.32) * 1.6, sunLow);
+        c = mix(c, mix(core, gc * 2.0, smoothstep(rs * 0.45, rs, sa) * 0.55), sdisc * day);
+        c += gc * exp(-pow((sa - rs * 1.35) / (rs * 0.3), 2.0)) * 0.3 * glow * day;
         // sous l'horizon : couleur de brume (la mer recouvre tout)
         c = mix(bot, c, smoothstep(-0.03, 0.02, h));
         if (lin < 0.5) c = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
@@ -567,6 +578,7 @@ let waterMatRef = null; // exposé au cycle jour/nuit : l'eau reflète le ciel e
         transformed.y += wwh; vWave = wwh;`)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      ${LOWQ ? '#define WLOW' : ''}
       varying vec3 vWP; varying float vDepth; varying float vShore; varying float vWave; uniform float uT; uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uSun; uniform float uNight;
       // bruit doux pour l'écume animée du rivage
       float wth(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -587,6 +599,25 @@ let waterMatRef = null; // exposé au cycle jour/nuit : l'eau reflète le ciel e
       }
       // petit ciel procédural (mêmes teintes que le dôme, mises à jour par le cycle
       // jour/nuit) pour le reflet de l'eau
+      vec3 sl(vec3 c) { return pow(c, vec3(2.2)); } // couleurs écrites en sRGB, calculs en linéaire
+      // même houle que les sommets (et que waveAt côté physique), mais évaluée par pixel :
+      // l'écume des crêtes ne suit plus la grille du maillage (fini les pastilles alignées)
+      float wvH(vec2 p, float t) {
+        float h = sin(dot(p, vec2(0.096, 0.041)) + t * 1.05) * 0.180 + sin(dot(p, vec2(-0.071, 0.066)) - t * 0.88) * 0.150
+                + sin(dot(p, vec2(0.047, -0.089)) + t * 1.32) * 0.110 + sin(dot(p, vec2(-0.052, -0.058)) + t * 1.71) * 0.070;
+        vec2 q = p + vec2(sin(p.y * 0.023 + t * 0.4), sin(p.x * 0.019 - t * 0.33)) * 6.0;
+        return h + sin(dot(q, vec2(0.213, -0.187)) + t * 2.4) * 0.038 + sin(dot(q, vec2(-0.249, -0.144)) - t * 2.9) * 0.028;
+      }
+      vec2 wh2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+      // réseau de cellules (Voronoï) animé : les filets de lumière des lagons
+      float wvor(vec2 p, float t) {
+        vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          vec2 g = vec2(float(x), float(y)), o = 0.5 + 0.42 * sin(t + 6.2831 * wh2(i + g));
+          float dd = length(g + o - f); if (dd < d1) { d2 = d1; d1 = dd; } else if (dd < d2) d2 = dd;
+        }
+        return d2 - d1;
+      }
       vec3 skyCol(vec3 dir) {
         vec3 top = uTop, mid = uMid;
         vec3 sd = normalize(uSun);
@@ -607,36 +638,56 @@ let waterMatRef = null; // exposé au cycle jour/nuit : l'eau reflète le ciel e
       .replace('#include <opaque_fragment>', `
         vec3 V = normalize(cameraPosition - vWP);
         if (gl_FrontFacing) {
-          // vue de dessus
-          vec3 N = normalize(normal);
-          // couleur d'après la VRAIE profondeur sous la surface (attribut par
-          // sommet) : turquoise sur les hauts-fonds, cyan puis bleu profond
-          float depthF = smoothstep(0.6, 7.0, vDepth);
-          float shoreF = smoothstep(15.0, 190.0, vShore);
-          vec3 base = mix(vec3(0.23, 0.78, 0.71), vec3(0.05, 0.44, 0.60), depthF);
-          base = mix(base, vec3(0.012, 0.155, 0.36), shoreF) * (1.0 - uNight * 0.62);
-          // dispersion : la lumière traverse les crêtes face au soleil (teinte émeraude)
-          float sss = clamp(dot(normalize(uSun), -N) * 0.5 + 0.5, 0.0, 1.0);
-          base += vec3(0.02, 0.11, 0.08) * sss * (1.0 - depthF) * (1.0 - uNight);
-          // reflet du ciel : fresnel de Schlick (F0 de l'eau = 0,02)
-          vec3 R = reflect(-V, N);
-          R.y = abs(R.y);
-          vec3 refl = skyCol(R);
-          float fres = 0.02 + 0.98 * pow(1.0 - max(dot(V, N), 0.0), 5.0);
-          // chemin du soleil : tache spéculaire serrée + halo qui scintille
-          vec3 sunDir = normalize(uSun);
-          float sg2 = max(dot(R, sunDir), 0.0);
-          float glint = (pow(sg2, 900.0) * 4.5 + pow(sg2, 90.0) * 0.5 + pow(sg2, 18.0) * 0.08) * (1.0 - uNight * 0.85);
-          // moutons : écume sur les crêtes de houle + écume animée du rivage
-          float crest = smoothstep(0.14, 0.30, vWave) * (0.5 + 0.5 * wtn(vWP.xz * 1.6 + uT * 0.35));
-          float foamW = smoothstep(14.0, 2.0, vShore) * (0.4 + 0.6 * wtn(vWP.xz * 0.85 + vec2(uT * 0.45, -uT * 0.3)));
-          float foam = clamp(crest * 0.85 + foamW, 0.0, 1.0);
-          outgoingLight = mix(outgoingLight, base, 0.78);
-          outgoingLight = mix(outgoingLight, refl, clamp(fres * 1.08, 0.0, 1.0));
-          outgoingLight += vec3(1.0, 0.95, 0.78) * glint;
-          outgoingLight = mix(outgoingLight, vec3(0.96, 0.99, 1.0), foam * 0.7);
-          float distF = clamp(length(vWP.xz) / 230.0, 0.0, 1.0);
-          outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.55, 0.75, 1.0), smoothstep(0.75, 1.0, distF));
+          // vue de dessus — eau stylisée : paliers de couleur selon la profondeur réelle,
+          // filets de lumière dans les lagons, reflet du ciel, chemin du soleil pailleté,
+          // écume par pixel sur les crêtes et vagues d'écume qui viennent mourir sur le sable
+          vec3 Nw = nPert;
+          vec3 sd = normalize(uSun);
+          float dCam = length(cameraPosition - vWP);
+          float hw = wvH(vWP.xz, uT) * clamp(vDepth / 1.6, 0.12, 1.0);
+          float cn = wtn(vWP.xz * 0.35 + uT * 0.2) * 0.6 + wtn(vWP.xz * 1.3 - uT * 0.3) * 0.4;
+          // couleur : lagon menthe -> turquoise -> azur -> saphir -> bleu océan
+          vec3 base = sl(vec3(0.56, 0.97, 0.88));
+          base = mix(base, sl(vec3(0.18, 0.84, 0.84)), smoothstep(0.35, 1.1, vDepth));
+          base = mix(base, sl(vec3(0.08, 0.62, 0.86)), smoothstep(2.0, 3.2, vDepth));
+          base = mix(base, sl(vec3(0.05, 0.42, 0.78)), smoothstep(4.6, 6.6, vDepth));
+          base = mix(base, sl(vec3(0.02, 0.2, 0.52)), smoothstep(30.0, 170.0, vShore));
+          base *= 1.0 + hw * 0.8;                                    // crêtes traversées de lumière
+          base *= 0.78 + 0.32 * clamp(dot(Nw, sd) * 0.5 + 0.5, 0.0, 1.0);
+          base *= 1.0 - uNight * 0.7;
+          #ifndef WLOW
+          float lag = (1.0 - smoothstep(0.8, 4.5, vDepth)) * (1.0 - smoothstep(70.0, 170.0, dCam)) * (1.0 - uNight * 0.85);
+          if (lag > 0.0) {
+            float v1 = wvor(vWP.xz * 0.5 + vec2(uT * 0.05, -uT * 0.04), uT * 0.8);
+            float v2 = wvor(vWP.xz * 0.85 + vec2(7.0 - uT * 0.06, uT * 0.03), uT * 1.1);
+            base += sl(vec3(0.9, 1.0, 0.96)) * ((1.0 - smoothstep(0.0, 0.1, v1)) * 0.6 + (1.0 - smoothstep(0.0, 0.07, v2)) * 0.35) * lag * 0.4;
+          }
+          #endif
+          // reflet du ciel (fresnel de Schlick)
+          vec3 R = reflect(-V, Nw); R.y = abs(R.y);
+          float fres = 0.02 + 0.98 * pow(1.0 - max(dot(V, Nw), 0.0), 5.0);
+          vec3 col = mix(base, skyCol(R), clamp(fres * 1.1, 0.0, 0.88));
+          // chemin du soleil (ou de la lune) : tache vive, traînée douce et paillettes en étoile
+          float sg = max(dot(R, sd), 0.0), wide = pow(sg, 22.0);
+          vec2 gp = vWP.xz * 0.9, gcl = floor(gp), gf = fract(gp) - 0.5;
+          float gh = wth(gcl + floor(uT * 2.5 + wth(gcl) * 7.0) * 1.7);
+          float star = max(0.0, 1.0 - length(gf) * 3.6) * (1.0 + 2.5 * max(0.0, 1.0 - min(abs(gf.x), abs(gf.y)) * 22.0));
+          float glit = step(1.0 - wide * 0.4, gh) * star * (1.0 - smoothstep(80.0, 220.0, dCam));
+          vec3 sunC = mix(mix(vec3(1.0, 0.58, 0.28), vec3(1.0, 0.96, 0.86), smoothstep(0.05, 0.45, sd.y)), vec3(0.7, 0.8, 1.0), uNight);
+          col += sunC * (pow(sg, 900.0) * 5.0 + pow(sg, 80.0) * 0.55 + wide * 0.07 + glit * 2.2) * (1.0 - uNight * 0.75);
+          // écume : crêtes du large (par pixel), liseré du rivage, vagues d'écume qui arrivent
+          // moutons : petites taches éparses, seulement au sommet des plus hautes vagues
+          float wf = wtn(vWP.xz * 0.7 + vec2(uT * 0.4, -uT * 0.25)) * 0.65 + wtn(vWP.xz * 2.1 - uT * 0.5) * 0.35;
+          float crest = smoothstep(0.7, 0.76, wf) * smoothstep(0.2, 0.32, hw) * smoothstep(1.5, 3.5, vDepth) * (1.0 - smoothstep(150.0, 320.0, dCam));
+          // liseré à la vraie ligne d'eau (profondeur ~0) et vagues d'écume parallèles au rivage
+          float edge = 1.0 - smoothstep(0.12, 0.45, vDepth + (cn - 0.5) * 0.3);
+          float lines = smoothstep(0.84, 0.92, sin(vShore * 0.85 + uT * 1.6) + (cn - 0.5) * 0.55) * (1.0 - smoothstep(3.0, 13.0, vShore)) * (1.0 - smoothstep(0.8, 2.2, vDepth));
+          float foam = max(max(edge, lines * 0.85), crest * 0.7);
+          col = mix(col, sl(vec3(0.97, 1.0, 1.0)) * (1.0 - uNight * 0.6), foam);
+          // au loin, la mer se fond dans l'horizon du ciel
+          col = mix(col, uMid, smoothstep(900.0, 3200.0, dCam) * 0.35);
+          outgoingLight = col;
+          diffuseColor.a = max(mix(0.62, 0.93, smoothstep(0.6, 3.0, vDepth)), foam);
         } else {
           // vue du dessous (plongée) : la surface est un miroir bleu-vert ; en levant
           // les yeux, une fenêtre de Snell laisse voir le ciel plus clair — son bord
@@ -1042,44 +1093,104 @@ function updateUnderwaterFX() {
   addMesh(FO.p, FO.c, FO.i, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 2);
 }
 
-// Clouds — cumulus volumétriques très hauts, très gros, dérive lente au vent
+// Nuages — cumulus stylisés en vrai relief : bourrelets ronds empilés en dôme, base
+// plate ombrée, éclairage en aplats doux (sommet éclatant, flancs, ventre bleuté),
+// liseré argenté quand le soleil est derrière, et voile d'horizon au loin.
 const clouds = [];
+const CLOUD_U = {
+  sunDir: { value: new THREE.Vector3(0.5, 0.7, 0.35).normalize() },
+  cLit: { value: new THREE.Color(0xffffff) }, cMid: { value: new THREE.Color(0xd6e2f6) }, cShade: { value: new THREE.Color(0x93a8d4) },
+  cRim: { value: new THREE.Color(0xffffff) }, cHaze: { value: new THREE.Color(0xa6dcff) }, lin: { value: 0 },
+};
+const CLOUD_MAT = new THREE.ShaderMaterial({
+  uniforms: CLOUD_U, fog: false,
+  vertexShader: `attribute float ch; varying vec3 vN; varying vec3 vW; varying float vH;
+    void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vH = ch; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: `uniform vec3 sunDir; uniform vec3 cLit; uniform vec3 cMid; uniform vec3 cShade; uniform vec3 cRim; uniform vec3 cHaze; uniform float lin;
+    varying vec3 vN; varying vec3 vW; varying float vH;
+    void main(){
+      vec3 n = normalize(vN), v = normalize(cameraPosition - vW), l = normalize(sunDir);
+      // lumière : soleil enveloppant + ciel par le haut, découpée en 3 aplats aux bords doux
+      float lt = mix(dot(n, l) * 0.5 + 0.5, n.y * 0.5 + 0.5, 0.45);
+      lt *= mix(0.62, 1.0, smoothstep(0.0, 0.5, vH)); // ventre plus sombre
+      vec3 c = mix(cShade, cMid, smoothstep(0.4, 0.47, lt));
+      c = mix(c, cLit, smoothstep(0.63, 0.69, lt));
+      // liseré argenté sur le contour, beaucoup plus fort à contre-jour
+      float fr = pow(1.0 - max(dot(n, v), 0.0), 4.0);
+      float back = pow(max(dot(-v, l), 0.0), 4.0);
+      c += cRim * fr * (0.06 + 0.8 * back) * smoothstep(0.1, 0.5, vH);
+      // dessous qui reçoit la lumière renvoyée par la mer
+      c += cHaze * 0.08 * max(-n.y, 0.0);
+      // voile d'horizon : les nuages lointains se fondent dans le ciel
+      float d = length(cameraPosition - vW);
+      c = mix(c, cHaze, smoothstep(700.0, 2600.0, d) * 0.55);
+      if (lin < 0.5) c = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+      gl_FragColor = vec4(c, 0.0); // alpha 0 : pas de contour cartoon sur les nuages
+    }`,
+});
 {
-  // texture de "puff" douce générée à la volée (pas d'image externe)
-  const tex = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 256;
-    const g = c.getContext('2d');
-    const puff = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,' + a + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); };
-    puff(128, 132, 118, .95); puff(82, 148, 78, .8); puff(178, 146, 84, .8);
-    puff(128, 106, 68, .9); puff(58, 158, 52, .7); puff(202, 158, 52, .7);
-    // ventre ombré : le dessous du cumulus est gris-bleu, le sommet reste éclatant
-    g.globalCompositeOperation = 'source-atop';
-    const sh = g.createLinearGradient(0, 70, 0, 230); sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.55, 'rgba(196,206,224,0.45)'); sh.addColorStop(1, 'rgba(150,163,190,0.85)');
-    g.fillStyle = sh; g.fillRect(0, 0, 256, 256);
-    g.globalCompositeOperation = 'source-over';
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-  })();
-  const n = 15;
-  for (let i = 0; i < n; i++) {
-    const grp = new THREE.Group();
-    const puffs = randi(10, 15);
-    const W = rand(140, 260); // demi-largeur de l'amas
-    for (let k = 0; k < puffs; k++) {
-      const t = k / (puffs - 1) - 0.5;
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: tex, transparent: true, opacity: rand(0.5, 0.85), depthWrite: false, fog: false,
-        color: new THREE.Color(1, 1, 1).lerp(new THREE.Color(0.82, 0.87, 0.96), rand(0, 0.6)),
-      }));
-      s.userData.base = s.material.color.clone();
-      s.position.set(t * W * 2 + rand(-18, 18), rand(-12, 12) + Math.cos(t * Math.PI) * 8, rand(-28, 28));
-      const w = rand(130, 230); s.scale.set(w, w * rand(0.45, 0.62), 1);
-      grp.add(s);
+  const DET = LOWQ ? 1 : 2;
+  const unit = new THREE.IcosahedronGeometry(1, DET);
+  const hsh = (x, y, z) => { const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return s - Math.floor(s); };
+  // un nuage = une liste de boules [x, y, z, r] fusionnées, base aplatie à y = 0
+  const build = (puffs) => {
+    let H = 1, W = 1, D = 1; for (const [x, y, z, r] of puffs) { H = Math.max(H, y + r); W = Math.max(W, Math.abs(x) + r); D = Math.max(D, Math.abs(z) + r); }
+    const geos = puffs.map(([px, py, pz, r, sq = 1]) => {
+      const g = unit.clone(), P = g.attributes.position, N = new Float32Array(P.count * 3), C = new Float32Array(P.count);
+      const sd = px * 0.37 + pz * 0.11;
+      for (let i = 0; i < P.count; i++) {
+        let x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+        // bosses douces : chaque boule n'est pas parfaitement ronde
+        const k = 1 + 0.05 * Math.sin(x * 3.1 + sd) * Math.sin(y * 2.7 + sd * 1.7) + 0.03 * Math.sin(z * 4.3 - sd);
+        let nx = x, ny = y, nz = z;
+        x = px + x * r * k; y = py + y * r * k * sq; z = pz + z * r * k; ny /= sq;
+        if (y < 0) { const f = Math.min(1, -y / (r * 0.35)); y = -1.5 * hsh(x, 0, z); nx *= 1 - f; nz *= 1 - f; ny = ny * (1 - f) - f; } // dessous plat
+        // normale mêlée à celle de l'amas entier : le nuage s'éclaire comme un seul volume
+        // bosselé, et non comme une grappe de boules séparées
+        const bx = x / W, by = (Math.max(y, 0) - H * 0.25) / H - (y <= 0 ? 0.8 : 0), bz = z / D, bl = Math.hypot(bx, by, bz) || 1;
+        nx = nx * 0.4 + bx / bl * 0.6; ny = ny * 0.4 + by / bl * 0.6; nz = nz * 0.4 + bz / bl * 0.6;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        P.setXYZ(i, x, y, z); N[i * 3] = nx / nl; N[i * 3 + 1] = ny / nl; N[i * 3 + 2] = nz / nl; C[i] = Math.max(0, y) / H;
+      }
+      g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('ch', new THREE.BufferAttribute(C, 1));
+      return g;
+    });
+    const g = mergeGeometries(geos); geos.forEach((x) => x.dispose()); g.computeBoundingSphere(); return g;
+  };
+  // cumulus en chou-fleur : un cœur de grosses boules, puis des bourrelets répartis sur
+  // un demi-ellipsoïde (plus gros au sommet), la base reste large et plate
+  const cumulus = (W, H, D) => {
+    const out = [], nc = Math.max(2, Math.round(W / 45));
+    for (let i = 0; i < nc; i++) { const u = i / (nc - 1) * 2 - 1; out.push([u * W * 0.55, H * 0.28, rand(-0.15, 0.15) * D, H * rand(0.55, 0.65) * (1 - Math.abs(u) * 0.25)]); }
+    const ns = Math.round(10 + W / 9);
+    for (let i = 0; i < ns; i++) {
+      const sy = Math.pow((i + 0.5) / ns, 0.8), ph = i * 2.39996 + rand(-0.2, 0.2), rr = Math.sqrt(1 - sy * sy);
+      const sx = Math.cos(ph) * rr, sz = Math.sin(ph) * rr;
+      out.push([sx * W * 0.78, sy * H * 0.72 + H * 0.06, sz * D * 0.7, H * rand(0.24, 0.34) * (0.75 + 0.45 * sy) * (1 - Math.abs(sx) * 0.25)]);
     }
-    const a = rand(Math.PI * 2), r = rand(60, 980);
-    grp.position.set(Math.cos(a) * r, rand(290, 410), Math.sin(a) * r);
-    grp.userData.wind = rand(1.1, 2.4);
-    scene.add(grp); clouds.push(grp);
+    return out;
+  };
+  // nappe étirée (stratocumulus) : longue, basse, bosselée
+  const nappe = (W) => {
+    const out = [], n = Math.round(W / 15);
+    for (let i = 0; i < n; i++) { const u = i / (n - 1) * 2 - 1, r = rand(24, 34) * (1 - Math.abs(u) * 0.4); out.push([u * W, r * 0.25 + rand(0, 6), rand(-14, 14), r, rand(0.6, 0.8)]); }
+    for (let i = 0; i < 4; i++) { const u = rand(-0.7, 0.7); out.push([u * W, 10, rand(-10, 10), rand(36, 46), 0.45]); } // cœur bas qui soude la nappe
+    return out;
+  };
+  const n = LOWQ ? 12 : 18;
+  for (let i = 0; i < n; i++) {
+    const kind = i % 6 === 5 ? 'nappe' : i % 3 === 2 ? 'petit' : 'grand';
+    const puffs = kind === 'nappe' ? nappe(rand(160, 240)) : kind === 'petit' ? cumulus(rand(50, 75), rand(38, 48), rand(34, 44)) : cumulus(rand(110, 170), rand(70, 95), rand(60, 85));
+    const m = new THREE.Mesh(build(puffs), CLOUD_MAT);
+    const a = (i / n) * Math.PI * 2 + rand(-0.25, 0.25), r = rand(220, 1050);
+    m.position.set(Math.cos(a) * r, kind === 'nappe' ? rand(300, 340) : rand(310, 400), Math.sin(a) * r);
+    m.rotation.y = rand(Math.PI * 2);
+    m.scale.setScalar(kind === 'petit' ? rand(0.8, 1.1) : rand(0.95, 1.25));
+    m.userData.wind = rand(1.1, 2.4);
+    m.renderOrder = -1;
+    scene.add(m); clouds.push(m);
   }
+  unit.dispose();
 }
 
 // =====================================================================
@@ -8889,7 +9000,11 @@ function updateHUD(dt) {
     const hp = Math.max(0, Math.ceil(player.hp)), sh = Math.ceil(player.shield);
     $('hpFill').style.width = $('hpTrail').style.width = hp + '%'; $('hpTxt').innerHTML = `${hp}<small>/100</small>`;
     $('shieldFill').style.width = $('shieldTrail').style.width = sh + '%'; $('shieldTxt').innerHTML = `${sh}<small>/100</small>`;
-    $('bars').classList.toggle('low', hp <= 30 && hp > 15); $('bars').classList.toggle('crit', hp <= 15);
+    const bs = $('bars').classList; bs.toggle('low', hp <= 30 && hp > 15); bs.toggle('crit', hp <= 15); bs.toggle('shFull', sh >= 100); bs.toggle('shEmpty', sh <= 0);
+    // éclat quand la vie ou le bouclier remonte (soin, potion, recharge)
+    if (UI.lastHp !== undefined && hp > UI.lastHp) restartAnim($('bars'), 'healH');
+    if (UI.lastSh !== undefined && sh > UI.lastSh) restartAnim($('bars'), 'healS');
+    UI.lastHp = hp; UI.lastSh = sh;
   }
   { let n = 0; for (const c of chars) if (c.alive && !c.hench) n++; $('aliveN').textContent = n; }
   $('killsN').textContent = player.kills;
@@ -9926,7 +10041,7 @@ let nightF = 0; // facteur nuit (0 = plein jour, 1 = nuit noire) : lucioles, pap
 const _ca = new THREE.Color(), _cb = new THREE.Color();
 let todAcc = 1;
 function lerpHex(a, b, t, out) { return out.set(a).lerp(_cb.set(b), t); }
-const CLOUD_TINT = new THREE.Color(1, 1, 1), _cT = new THREE.Color();
+const _cT = new THREE.Color();
 function updateDayNight(dt) {
   tod = (tod + dt / DAY_LEN) % 1; todAcc += dt; if (todAcc < 0.25) return; todAcc = 0;
   let i = 0; while (i < TOD_KEYS.length - 2 && TOD_KEYS[i + 1][0] <= tod) i++;
@@ -9957,8 +10072,12 @@ function updateDayNight(dt) {
   // nuages : teinte du moment (blancs le jour, dorés au crépuscule, gris-bleu la nuit)
   {
     const dusk = clamp(1 - Math.abs(el) / 0.35, 0, 1) * (1 - nightK * 0.7);
-    CLOUD_TINT.setRGB(1, 1, 1).lerp(_cT.setRGB(1.0, 0.66, 0.5), dusk * 0.8).lerp(_cT.setRGB(0.13, 0.16, 0.24), nightK * 0.95);
-    for (const g of clouds) for (const sp of g.children) sp.material.color.copy(sp.userData.base).multiply(CLOUD_TINT);
+    const U = CLOUD_U, dk = dusk * 0.85, nk = nightK * 0.95;
+    U.cLit.value.set(0xffffff).lerp(_cT.set(0xffcf96), dk).lerp(_cT.set(0x5a678f), nk);
+    U.cMid.value.set(0xd6e2f6).lerp(_cT.set(0xf29a86), dk).lerp(_cT.set(0x3f4b76), nk);
+    U.cShade.value.set(0x93a8d4).lerp(_cT.set(0x8a6fa6), dk).lerp(_cT.set(0x222a4a), nk);
+    U.cRim.value.set(0xffffff).lerp(_cT.set(0xffd9a0), dk).lerp(_cT.set(0x9fb4e8), nk).multiplyScalar(1 - nightK * 0.5);
+    if (skyMat) { U.cHaze.value.copy(skyMat.uniforms.mid.value); U.sunDir.value.copy(el > -0.05 ? skyMat.uniforms.sunDir.value : skyMat.uniforms.moonDir.value); if (U.sunDir.value.y < 0.08) { U.sunDir.value.y = 0.08; U.sunDir.value.normalize(); } }
   }
   renderer.toneMappingExposure = 1.2 + night * 0.3;
   const lampOn = night > 0.4;
@@ -10098,7 +10217,7 @@ window.render_game_to_text = () => JSON.stringify({
   build: { piece: buildPiece, rotation: buildRot, editing: !!editing }, marker: { on: marker.on, pos: marker.pos.toArray() }, shoulder: shoulderSide, inventoryOpen: touchBagOpen,
   alive: chars.filter((c) => c.alive && !c.hench).length, storm: { phase: storm.phase, r: Math.round(storm.r), stage: storm.stage }, builds: builds.size,
 });
-window.__game = { rocks, get play() { return play; }, fx, flora, grass, doors, structs, rebuildHouse, towers, outline,
+window.__game = { rocks, clouds, get play() { return play; }, fx, flora, grass, doors, structs, rebuildHouse, towers, outline,
   ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
   PHASES, stormDamageFor, get playerTotal() { return PLAYER_TOTAL; }, propCols, binds: BIND, settings: SET, get busEnded() { return bus.ended; }, matGain, matFlights: () => matFlights.length, pickTrailPool, goDown, reviveChar, canGoDown, ping, pingAhead, get marker() { return marker; },
   // capture libre (QA visuelle) : rendu depuis un point de vue arbitraire

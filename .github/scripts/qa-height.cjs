@@ -5,7 +5,7 @@
 //  - les matériaux ne sont pas déduits quand la construction est refusée
 //  - le cône (1,6 m) suit la même limite
 //  - le brouillard existe mais est invisible au-dessus de l'eau (plongée : bleu dense)
-//  - des nuages sprites existent en altitude (y > 250)
+//  - des nuages 3D en relief existent en altitude (y > 250)
 //  - le texte de vie est entièrement visible : dans son parent, son ancêtre et l'écran,
 //    et aucun élément ne le recouvre (elementsFromPoint)
 const path = require('path');
@@ -76,16 +76,14 @@ const puppeteer = require(path.resolve(process.cwd(), 'node_modules', 'puppeteer
   const fog = await page.evaluate(() => ({ fog: window.__game.scene.fog }));
   check('brouillard invisible au-dessus de l\'eau (near/far immenses)', !!fog.fog && fog.fog.near >= 1e8 && fog.fog.far > fog.fog.near, 'fog=' + JSON.stringify(fog.fog));
 
-  // --- nuages hauts et gros (sprites en altitude) ---
+  // --- nuages : cumulus 3D en relief, hauts et gros ---
   const clouds = await page.evaluate(() => {
-    const G = window.__game;
-    let high = 0, total = 0, topY = 0;
-    G.scene.traverse(o => {
-      if (o.isSprite) { total++; if (o.parent && o.parent.position.y > 250) { high++; topY = Math.max(topY, o.parent.position.y); } }
-    });
-    return { total, high, topY };
+    const G = window.__game, C = G.clouds || [];
+    let high = 0, big = 0, topY = 0;
+    for (const m of C) { if (m.position.y > 250) high++; topY = Math.max(topY, m.position.y); if (m.geometry.attributes.ch && m.geometry.boundingSphere.radius * m.scale.x > 40) big++; }
+    return { total: C.length, high, big, topY: Math.round(topY) };
   });
-  check('nuages sprites présents en altitude (y>250)', clouds.high >= 50, `sprites hauts=${clouds.high}/${clouds.total}, y max=${clouds.topY}`);
+  check('nuages 3D en altitude (y>250), gros et en relief', clouds.total >= 10 && clouds.high === clouds.total && clouds.big === clouds.total, JSON.stringify(clouds));
 
   // --- HUD : texte de vie entièrement visible, non masqué ---
   const hud = await page.evaluate(() => {
