@@ -42,6 +42,18 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 - 30, 50 ou 100 joueurs, modes Solo, Duo, Escouade avec coéquipiers IA.
 - Lobby avec groupe, amis, boutique du jour, passe de combat, défis, casier, paramètres.
 
+## Nouveaux nuages et carte de vie / bouclier (v9)
+
+- **Nuages entièrement redessinés** : de vrais cumulus en relief, en forme de chou-fleur (cœur de grosses boules et bourrelets en dôme). Ils ont une base plate et un éclairage en aplats doux : sommet éclatant, flancs bleutés, ventre plus sombre. Un liseré argenté apparaît à contre-jour, et les nuages lointains se fondent dans l'horizon.
+- **Trois formes** : grands cumulus, petits nuages ronds et nappes étirées. Ils dérivent toujours au vent.
+- **Couleurs selon l'heure** : blancs le jour, dorés et rosés au coucher du soleil, bleu nuit éclairés par la lune.
+- **Carte vie / bouclier** :
+  - badges hexagonaux, barres en biseau brillantes avec un reflet qui les balaie ;
+  - bouclier en 4 cellules de cristal (halo bleu quand il est plein, badge grisé quand il est vide) ;
+  - vie graduée tous les 10 PV, avec une traînée rouge pâle qui montre ce que le dernier coup a retiré ;
+  - éclat lumineux quand on se soigne ou qu'on recharge son bouclier ;
+  - orange sous 30 PV, rouge pulsé sous 15 PV.
+
 ## HUD refait et annonce TOP 1 (v8)
 
 - **Nouveau HUD** (style verre sombre, badges colorés, rubans) :

@@ -143,7 +143,7 @@ function syncPost() {
   _pSun.setRGB(1, lerp(0.9, 0.55, low), lerp(0.7, 0.28, low)).multiplyScalar(clamp(1 - n * 1.3, 0, 1)); U.sunCol.value.copy(_pSun);
   U.raysK.value = 0.06 + low * 0.24; U.bloomK.value = 0.42 + n * 0.5; U.nightK.value = n;
 }
-function syncLin() { const l = outline.linear ? 1 : 0; if (skyMat) skyMat.uniforms.lin.value = l; if (storm.mesh) storm.mesh.material.uniforms.lin.value = l; fx.linear = l; }
+function syncLin() { const l = outline.linear ? 1 : 0; if (skyMat) skyMat.uniforms.lin.value = l; CLOUD_U.lin.value = l; if (storm.mesh) storm.mesh.material.uniforms.lin.value = l; fx.linear = l; }
 const outline = createOutline(renderer, { enabled: !!SET.outline, width: SET.outlineW || 1, fadeNear: 70 * SET.viewDist, fadeFar: 260 * SET.viewDist, samples: LOWQ ? (SOFT_GPU || 'ontouchstart' in window ? 0 : 2) : HIGHQ && !WEAK_GPU ? 4 : 2, canvasAA: !SET.outline, strength: 0.8, fx: !SOFT_GPU && !(LOWQ && 'ontouchstart' in window), ao: LOWQ ? 0 : WEAK_GPU ? 5 : HIGHQ ? 12 : 8 });
 scene.add(camera);
 
@@ -1042,44 +1042,104 @@ function updateUnderwaterFX() {
   addMesh(FO.p, FO.c, FO.i, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 2);
 }
 
-// Clouds — cumulus volumétriques très hauts, très gros, dérive lente au vent
+// Nuages — cumulus stylisés en vrai relief : bourrelets ronds empilés en dôme, base
+// plate ombrée, éclairage en aplats doux (sommet éclatant, flancs, ventre bleuté),
+// liseré argenté quand le soleil est derrière, et voile d'horizon au loin.
 const clouds = [];
+const CLOUD_U = {
+  sunDir: { value: new THREE.Vector3(0.5, 0.7, 0.35).normalize() },
+  cLit: { value: new THREE.Color(0xffffff) }, cMid: { value: new THREE.Color(0xd6e2f6) }, cShade: { value: new THREE.Color(0x93a8d4) },
+  cRim: { value: new THREE.Color(0xffffff) }, cHaze: { value: new THREE.Color(0xa6dcff) }, lin: { value: 0 },
+};
+const CLOUD_MAT = new THREE.ShaderMaterial({
+  uniforms: CLOUD_U, fog: false,
+  vertexShader: `attribute float ch; varying vec3 vN; varying vec3 vW; varying float vH;
+    void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vH = ch; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: `uniform vec3 sunDir; uniform vec3 cLit; uniform vec3 cMid; uniform vec3 cShade; uniform vec3 cRim; uniform vec3 cHaze; uniform float lin;
+    varying vec3 vN; varying vec3 vW; varying float vH;
+    void main(){
+      vec3 n = normalize(vN), v = normalize(cameraPosition - vW), l = normalize(sunDir);
+      // lumière : soleil enveloppant + ciel par le haut, découpée en 3 aplats aux bords doux
+      float lt = mix(dot(n, l) * 0.5 + 0.5, n.y * 0.5 + 0.5, 0.45);
+      lt *= mix(0.62, 1.0, smoothstep(0.0, 0.5, vH)); // ventre plus sombre
+      vec3 c = mix(cShade, cMid, smoothstep(0.4, 0.47, lt));
+      c = mix(c, cLit, smoothstep(0.63, 0.69, lt));
+      // liseré argenté sur le contour, beaucoup plus fort à contre-jour
+      float fr = pow(1.0 - max(dot(n, v), 0.0), 4.0);
+      float back = pow(max(dot(-v, l), 0.0), 4.0);
+      c += cRim * fr * (0.06 + 0.8 * back) * smoothstep(0.1, 0.5, vH);
+      // dessous qui reçoit la lumière renvoyée par la mer
+      c += cHaze * 0.08 * max(-n.y, 0.0);
+      // voile d'horizon : les nuages lointains se fondent dans le ciel
+      float d = length(cameraPosition - vW);
+      c = mix(c, cHaze, smoothstep(700.0, 2600.0, d) * 0.55);
+      if (lin < 0.5) c = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+      gl_FragColor = vec4(c, 0.0); // alpha 0 : pas de contour cartoon sur les nuages
+    }`,
+});
 {
-  // texture de "puff" douce générée à la volée (pas d'image externe)
-  const tex = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 256;
-    const g = c.getContext('2d');
-    const puff = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,' + a + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); };
-    puff(128, 132, 118, .95); puff(82, 148, 78, .8); puff(178, 146, 84, .8);
-    puff(128, 106, 68, .9); puff(58, 158, 52, .7); puff(202, 158, 52, .7);
-    // ventre ombré : le dessous du cumulus est gris-bleu, le sommet reste éclatant
-    g.globalCompositeOperation = 'source-atop';
-    const sh = g.createLinearGradient(0, 70, 0, 230); sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.55, 'rgba(196,206,224,0.45)'); sh.addColorStop(1, 'rgba(150,163,190,0.85)');
-    g.fillStyle = sh; g.fillRect(0, 0, 256, 256);
-    g.globalCompositeOperation = 'source-over';
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-  })();
-  const n = 15;
-  for (let i = 0; i < n; i++) {
-    const grp = new THREE.Group();
-    const puffs = randi(10, 15);
-    const W = rand(140, 260); // demi-largeur de l'amas
-    for (let k = 0; k < puffs; k++) {
-      const t = k / (puffs - 1) - 0.5;
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: tex, transparent: true, opacity: rand(0.5, 0.85), depthWrite: false, fog: false,
-        color: new THREE.Color(1, 1, 1).lerp(new THREE.Color(0.82, 0.87, 0.96), rand(0, 0.6)),
-      }));
-      s.userData.base = s.material.color.clone();
-      s.position.set(t * W * 2 + rand(-18, 18), rand(-12, 12) + Math.cos(t * Math.PI) * 8, rand(-28, 28));
-      const w = rand(130, 230); s.scale.set(w, w * rand(0.45, 0.62), 1);
-      grp.add(s);
+  const DET = LOWQ ? 1 : 2;
+  const unit = new THREE.IcosahedronGeometry(1, DET);
+  const hsh = (x, y, z) => { const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return s - Math.floor(s); };
+  // un nuage = une liste de boules [x, y, z, r] fusionnées, base aplatie à y = 0
+  const build = (puffs) => {
+    let H = 1, W = 1, D = 1; for (const [x, y, z, r] of puffs) { H = Math.max(H, y + r); W = Math.max(W, Math.abs(x) + r); D = Math.max(D, Math.abs(z) + r); }
+    const geos = puffs.map(([px, py, pz, r, sq = 1]) => {
+      const g = unit.clone(), P = g.attributes.position, N = new Float32Array(P.count * 3), C = new Float32Array(P.count);
+      const sd = px * 0.37 + pz * 0.11;
+      for (let i = 0; i < P.count; i++) {
+        let x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+        // bosses douces : chaque boule n'est pas parfaitement ronde
+        const k = 1 + 0.05 * Math.sin(x * 3.1 + sd) * Math.sin(y * 2.7 + sd * 1.7) + 0.03 * Math.sin(z * 4.3 - sd);
+        let nx = x, ny = y, nz = z;
+        x = px + x * r * k; y = py + y * r * k * sq; z = pz + z * r * k; ny /= sq;
+        if (y < 0) { const f = Math.min(1, -y / (r * 0.35)); y = -1.5 * hsh(x, 0, z); nx *= 1 - f; nz *= 1 - f; ny = ny * (1 - f) - f; } // dessous plat
+        // normale mêlée à celle de l'amas entier : le nuage s'éclaire comme un seul volume
+        // bosselé, et non comme une grappe de boules séparées
+        const bx = x / W, by = (Math.max(y, 0) - H * 0.25) / H - (y <= 0 ? 0.8 : 0), bz = z / D, bl = Math.hypot(bx, by, bz) || 1;
+        nx = nx * 0.4 + bx / bl * 0.6; ny = ny * 0.4 + by / bl * 0.6; nz = nz * 0.4 + bz / bl * 0.6;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        P.setXYZ(i, x, y, z); N[i * 3] = nx / nl; N[i * 3 + 1] = ny / nl; N[i * 3 + 2] = nz / nl; C[i] = Math.max(0, y) / H;
+      }
+      g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('ch', new THREE.BufferAttribute(C, 1));
+      return g;
+    });
+    const g = mergeGeometries(geos); geos.forEach((x) => x.dispose()); g.computeBoundingSphere(); return g;
+  };
+  // cumulus en chou-fleur : un cœur de grosses boules, puis des bourrelets répartis sur
+  // un demi-ellipsoïde (plus gros au sommet), la base reste large et plate
+  const cumulus = (W, H, D) => {
+    const out = [], nc = Math.max(2, Math.round(W / 45));
+    for (let i = 0; i < nc; i++) { const u = i / (nc - 1) * 2 - 1; out.push([u * W * 0.55, H * 0.28, rand(-0.15, 0.15) * D, H * rand(0.55, 0.65) * (1 - Math.abs(u) * 0.25)]); }
+    const ns = Math.round(10 + W / 9);
+    for (let i = 0; i < ns; i++) {
+      const sy = Math.pow((i + 0.5) / ns, 0.8), ph = i * 2.39996 + rand(-0.2, 0.2), rr = Math.sqrt(1 - sy * sy);
+      const sx = Math.cos(ph) * rr, sz = Math.sin(ph) * rr;
+      out.push([sx * W * 0.78, sy * H * 0.72 + H * 0.06, sz * D * 0.7, H * rand(0.24, 0.34) * (0.75 + 0.45 * sy) * (1 - Math.abs(sx) * 0.25)]);
     }
-    const a = rand(Math.PI * 2), r = rand(60, 980);
-    grp.position.set(Math.cos(a) * r, rand(290, 410), Math.sin(a) * r);
-    grp.userData.wind = rand(1.1, 2.4);
-    scene.add(grp); clouds.push(grp);
+    return out;
+  };
+  // nappe étirée (stratocumulus) : longue, basse, bosselée
+  const nappe = (W) => {
+    const out = [], n = Math.round(W / 15);
+    for (let i = 0; i < n; i++) { const u = i / (n - 1) * 2 - 1, r = rand(24, 34) * (1 - Math.abs(u) * 0.4); out.push([u * W, r * 0.25 + rand(0, 6), rand(-14, 14), r, rand(0.6, 0.8)]); }
+    for (let i = 0; i < 4; i++) { const u = rand(-0.7, 0.7); out.push([u * W, 10, rand(-10, 10), rand(36, 46), 0.45]); } // cœur bas qui soude la nappe
+    return out;
+  };
+  const n = LOWQ ? 12 : 18;
+  for (let i = 0; i < n; i++) {
+    const kind = i % 6 === 5 ? 'nappe' : i % 3 === 2 ? 'petit' : 'grand';
+    const puffs = kind === 'nappe' ? nappe(rand(160, 240)) : kind === 'petit' ? cumulus(rand(50, 75), rand(38, 48), rand(34, 44)) : cumulus(rand(110, 170), rand(70, 95), rand(60, 85));
+    const m = new THREE.Mesh(build(puffs), CLOUD_MAT);
+    const a = (i / n) * Math.PI * 2 + rand(-0.25, 0.25), r = rand(220, 1050);
+    m.position.set(Math.cos(a) * r, kind === 'nappe' ? rand(300, 340) : rand(310, 400), Math.sin(a) * r);
+    m.rotation.y = rand(Math.PI * 2);
+    m.scale.setScalar(kind === 'petit' ? rand(0.8, 1.1) : rand(0.95, 1.25));
+    m.userData.wind = rand(1.1, 2.4);
+    m.renderOrder = -1;
+    scene.add(m); clouds.push(m);
   }
+  unit.dispose();
 }
 
 // =====================================================================
@@ -8889,7 +8949,11 @@ function updateHUD(dt) {
     const hp = Math.max(0, Math.ceil(player.hp)), sh = Math.ceil(player.shield);
     $('hpFill').style.width = $('hpTrail').style.width = hp + '%'; $('hpTxt').innerHTML = `${hp}<small>/100</small>`;
     $('shieldFill').style.width = $('shieldTrail').style.width = sh + '%'; $('shieldTxt').innerHTML = `${sh}<small>/100</small>`;
-    $('bars').classList.toggle('low', hp <= 30 && hp > 15); $('bars').classList.toggle('crit', hp <= 15);
+    const bs = $('bars').classList; bs.toggle('low', hp <= 30 && hp > 15); bs.toggle('crit', hp <= 15); bs.toggle('shFull', sh >= 100); bs.toggle('shEmpty', sh <= 0);
+    // éclat quand la vie ou le bouclier remonte (soin, potion, recharge)
+    if (UI.lastHp !== undefined && hp > UI.lastHp) restartAnim($('bars'), 'healH');
+    if (UI.lastSh !== undefined && sh > UI.lastSh) restartAnim($('bars'), 'healS');
+    UI.lastHp = hp; UI.lastSh = sh;
   }
   { let n = 0; for (const c of chars) if (c.alive && !c.hench) n++; $('aliveN').textContent = n; }
   $('killsN').textContent = player.kills;
@@ -9926,7 +9990,7 @@ let nightF = 0; // facteur nuit (0 = plein jour, 1 = nuit noire) : lucioles, pap
 const _ca = new THREE.Color(), _cb = new THREE.Color();
 let todAcc = 1;
 function lerpHex(a, b, t, out) { return out.set(a).lerp(_cb.set(b), t); }
-const CLOUD_TINT = new THREE.Color(1, 1, 1), _cT = new THREE.Color();
+const _cT = new THREE.Color();
 function updateDayNight(dt) {
   tod = (tod + dt / DAY_LEN) % 1; todAcc += dt; if (todAcc < 0.25) return; todAcc = 0;
   let i = 0; while (i < TOD_KEYS.length - 2 && TOD_KEYS[i + 1][0] <= tod) i++;
@@ -9957,8 +10021,12 @@ function updateDayNight(dt) {
   // nuages : teinte du moment (blancs le jour, dorés au crépuscule, gris-bleu la nuit)
   {
     const dusk = clamp(1 - Math.abs(el) / 0.35, 0, 1) * (1 - nightK * 0.7);
-    CLOUD_TINT.setRGB(1, 1, 1).lerp(_cT.setRGB(1.0, 0.66, 0.5), dusk * 0.8).lerp(_cT.setRGB(0.13, 0.16, 0.24), nightK * 0.95);
-    for (const g of clouds) for (const sp of g.children) sp.material.color.copy(sp.userData.base).multiply(CLOUD_TINT);
+    const U = CLOUD_U, dk = dusk * 0.85, nk = nightK * 0.95;
+    U.cLit.value.set(0xffffff).lerp(_cT.set(0xffcf96), dk).lerp(_cT.set(0x5a678f), nk);
+    U.cMid.value.set(0xd6e2f6).lerp(_cT.set(0xf29a86), dk).lerp(_cT.set(0x3f4b76), nk);
+    U.cShade.value.set(0x93a8d4).lerp(_cT.set(0x8a6fa6), dk).lerp(_cT.set(0x222a4a), nk);
+    U.cRim.value.set(0xffffff).lerp(_cT.set(0xffd9a0), dk).lerp(_cT.set(0x9fb4e8), nk).multiplyScalar(1 - nightK * 0.5);
+    if (skyMat) { U.cHaze.value.copy(skyMat.uniforms.mid.value); U.sunDir.value.copy(el > -0.05 ? skyMat.uniforms.sunDir.value : skyMat.uniforms.moonDir.value); if (U.sunDir.value.y < 0.08) { U.sunDir.value.y = 0.08; U.sunDir.value.normalize(); } }
   }
   renderer.toneMappingExposure = 1.2 + night * 0.3;
   const lampOn = night > 0.4;
@@ -10098,7 +10166,7 @@ window.render_game_to_text = () => JSON.stringify({
   build: { piece: buildPiece, rotation: buildRot, editing: !!editing }, marker: { on: marker.on, pos: marker.pos.toArray() }, shoulder: shoulderSide, inventoryOpen: touchBagOpen,
   alive: chars.filter((c) => c.alive && !c.hench).length, storm: { phase: storm.phase, r: Math.round(storm.r), stage: storm.stage }, builds: builds.size,
 });
-window.__game = { rocks, get play() { return play; }, fx, flora, grass, doors, structs, rebuildHouse, towers, outline,
+window.__game = { rocks, clouds, get play() { return play; }, fx, flora, grass, doors, structs, rebuildHouse, towers, outline,
   ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
   PHASES, stormDamageFor, get playerTotal() { return PLAYER_TOTAL; }, propCols, binds: BIND, settings: SET, get busEnded() { return bus.ended; }, matGain, matFlights: () => matFlights.length, pickTrailPool, goDown, reviveChar, canGoDown, ping, pingAhead, get marker() { return marker; },
   // capture libre (QA visuelle) : rendu depuis un point de vue arbitraire
