@@ -187,10 +187,17 @@ let skyMat = null, sunDisc = null, stars = null;
         float az = max(dot(normalize(d.xz + 1e-4), normalize(sunDir.xz + 1e-4)), 0.0);
         c += vec3(1.0, 0.42, 0.14) * pow(az, 2.5) * exp(-hz * 6.0) * sunLow * 0.85;
         c += vec3(0.9, 0.35, 0.45) * pow(az, 1.5) * exp(-hz * 2.2) * sunLow * 0.18;
-        // halo de diffusion autour du soleil
+        // SOLEIL — grand halo d'atmosphère, couronne serrée, rayons qui tournent lentement
         float sd = max(dot(d, sunDir), 0.0);
-        vec3 gc = mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.93, 0.8), smoothstep(0.05, 0.5, sunDir.y));
-        c += gc * (pow(sd, 5.0) * 0.16 + pow(sd, 40.0) * 0.35 + pow(sd, 400.0) * 0.6) * glow * day;
+        vec3 gc = mix(vec3(1.0, 0.52, 0.22), vec3(1.0, 0.9, 0.74), smoothstep(0.05, 0.5, sunDir.y));
+        float sa = dot(d, sunDir) > 0.0 ? length(d - sunDir) : 2.0; // angle au soleil (corde, précise près du disque)
+        c += gc * (exp(-sa * 2.4) * 0.2 + exp(-sa * 10.0) * 0.32 + exp(-sa * 45.0) * 0.55) * glow * day * (1.0 - sunLow * 0.35);
+        {
+          vec3 su = normalize(cross(sunDir, vec3(0.0, 1.0, 0.0)) + vec3(1e-4, 0.0, 0.0)), sv = cross(su, sunDir);
+          float a = atan(dot(d, sv), dot(d, su));
+          float rays = pow(0.5 + 0.5 * sin(a * 9.0 + uT * 0.05), 7.0) * 0.6 + pow(0.5 + 0.5 * sin(a * 15.0 - uT * 0.035 + 1.3), 10.0) * 0.45;
+          c += gc * rays * exp(-sa * 6.5) * smoothstep(0.03, 0.09, sa) * 0.3 * glow * day * (1.0 - sunLow * 0.5);
+        }
         // cirrus : voiles étirés, projetés sur un plafond d'altitude
         if (h > 0.0) {
           vec2 uv = d.xz / (h + 0.12);
@@ -233,9 +240,13 @@ let skyMat = null, sunDisc = null, stars = null;
           c = mix(c, moon, disc * smoothstep(0.0, 0.3, uNight + 0.15));
         }
         c += vec3(0.55, 0.62, 0.85) * (pow(max(md, 0.0), 300.0) * 0.25 + pow(max(md, 0.0), 30.0) * 0.06) * uNight;
-        // disque du soleil (bord assombri)
-        float sdisc = smoothstep(0.99955, 0.99975, sd);
-        c = mix(c, vec3(1.0, 0.96, 0.86) * mix(2.2, 1.6, sunLow) * (0.85 + 0.15 * smoothstep(0.99955, 0.99995, sd)), sdisc * day);
+        // disque du soleil : cœur blanc éclatant, bord doré, plus gros et orangé au ras de l'horizon,
+        // cerclé d'une couronne lumineuse
+        float rs = 0.028 + sunLow * 0.014;
+        float sdisc = 1.0 - smoothstep(rs - 0.0012, rs + 0.0012, sa);
+        vec3 core = mix(vec3(1.0, 0.98, 0.92) * 3.2, vec3(1.0, 0.62, 0.32) * 1.6, sunLow);
+        c = mix(c, mix(core, gc * 2.0, smoothstep(rs * 0.45, rs, sa) * 0.55), sdisc * day);
+        c += gc * exp(-pow((sa - rs * 1.35) / (rs * 0.3), 2.0)) * 0.3 * glow * day;
         // sous l'horizon : couleur de brume (la mer recouvre tout)
         c = mix(bot, c, smoothstep(-0.03, 0.02, h));
         if (lin < 0.5) c = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
@@ -567,6 +578,7 @@ let waterMatRef = null; // exposé au cycle jour/nuit : l'eau reflète le ciel e
         transformed.y += wwh; vWave = wwh;`)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      ${LOWQ ? '#define WLOW' : ''}
       varying vec3 vWP; varying float vDepth; varying float vShore; varying float vWave; uniform float uT; uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uSun; uniform float uNight;
       // bruit doux pour l'écume animée du rivage
       float wth(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -587,6 +599,25 @@ let waterMatRef = null; // exposé au cycle jour/nuit : l'eau reflète le ciel e
       }
       // petit ciel procédural (mêmes teintes que le dôme, mises à jour par le cycle
       // jour/nuit) pour le reflet de l'eau
+      vec3 sl(vec3 c) { return pow(c, vec3(2.2)); } // couleurs écrites en sRGB, calculs en linéaire
+      // même houle que les sommets (et que waveAt côté physique), mais évaluée par pixel :
+      // l'écume des crêtes ne suit plus la grille du maillage (fini les pastilles alignées)
+      float wvH(vec2 p, float t) {
+        float h = sin(dot(p, vec2(0.096, 0.041)) + t * 1.05) * 0.180 + sin(dot(p, vec2(-0.071, 0.066)) - t * 0.88) * 0.150
+                + sin(dot(p, vec2(0.047, -0.089)) + t * 1.32) * 0.110 + sin(dot(p, vec2(-0.052, -0.058)) + t * 1.71) * 0.070;
+        vec2 q = p + vec2(sin(p.y * 0.023 + t * 0.4), sin(p.x * 0.019 - t * 0.33)) * 6.0;
+        return h + sin(dot(q, vec2(0.213, -0.187)) + t * 2.4) * 0.038 + sin(dot(q, vec2(-0.249, -0.144)) - t * 2.9) * 0.028;
+      }
+      vec2 wh2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+      // réseau de cellules (Voronoï) animé : les filets de lumière des lagons
+      float wvor(vec2 p, float t) {
+        vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          vec2 g = vec2(float(x), float(y)), o = 0.5 + 0.42 * sin(t + 6.2831 * wh2(i + g));
+          float dd = length(g + o - f); if (dd < d1) { d2 = d1; d1 = dd; } else if (dd < d2) d2 = dd;
+        }
+        return d2 - d1;
+      }
       vec3 skyCol(vec3 dir) {
         vec3 top = uTop, mid = uMid;
         vec3 sd = normalize(uSun);
@@ -607,36 +638,56 @@ let waterMatRef = null; // exposé au cycle jour/nuit : l'eau reflète le ciel e
       .replace('#include <opaque_fragment>', `
         vec3 V = normalize(cameraPosition - vWP);
         if (gl_FrontFacing) {
-          // vue de dessus
-          vec3 N = normalize(normal);
-          // couleur d'après la VRAIE profondeur sous la surface (attribut par
-          // sommet) : turquoise sur les hauts-fonds, cyan puis bleu profond
-          float depthF = smoothstep(0.6, 7.0, vDepth);
-          float shoreF = smoothstep(15.0, 190.0, vShore);
-          vec3 base = mix(vec3(0.23, 0.78, 0.71), vec3(0.05, 0.44, 0.60), depthF);
-          base = mix(base, vec3(0.012, 0.155, 0.36), shoreF) * (1.0 - uNight * 0.62);
-          // dispersion : la lumière traverse les crêtes face au soleil (teinte émeraude)
-          float sss = clamp(dot(normalize(uSun), -N) * 0.5 + 0.5, 0.0, 1.0);
-          base += vec3(0.02, 0.11, 0.08) * sss * (1.0 - depthF) * (1.0 - uNight);
-          // reflet du ciel : fresnel de Schlick (F0 de l'eau = 0,02)
-          vec3 R = reflect(-V, N);
-          R.y = abs(R.y);
-          vec3 refl = skyCol(R);
-          float fres = 0.02 + 0.98 * pow(1.0 - max(dot(V, N), 0.0), 5.0);
-          // chemin du soleil : tache spéculaire serrée + halo qui scintille
-          vec3 sunDir = normalize(uSun);
-          float sg2 = max(dot(R, sunDir), 0.0);
-          float glint = (pow(sg2, 900.0) * 4.5 + pow(sg2, 90.0) * 0.5 + pow(sg2, 18.0) * 0.08) * (1.0 - uNight * 0.85);
-          // moutons : écume sur les crêtes de houle + écume animée du rivage
-          float crest = smoothstep(0.14, 0.30, vWave) * (0.5 + 0.5 * wtn(vWP.xz * 1.6 + uT * 0.35));
-          float foamW = smoothstep(14.0, 2.0, vShore) * (0.4 + 0.6 * wtn(vWP.xz * 0.85 + vec2(uT * 0.45, -uT * 0.3)));
-          float foam = clamp(crest * 0.85 + foamW, 0.0, 1.0);
-          outgoingLight = mix(outgoingLight, base, 0.78);
-          outgoingLight = mix(outgoingLight, refl, clamp(fres * 1.08, 0.0, 1.0));
-          outgoingLight += vec3(1.0, 0.95, 0.78) * glint;
-          outgoingLight = mix(outgoingLight, vec3(0.96, 0.99, 1.0), foam * 0.7);
-          float distF = clamp(length(vWP.xz) / 230.0, 0.0, 1.0);
-          outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.55, 0.75, 1.0), smoothstep(0.75, 1.0, distF));
+          // vue de dessus — eau stylisée : paliers de couleur selon la profondeur réelle,
+          // filets de lumière dans les lagons, reflet du ciel, chemin du soleil pailleté,
+          // écume par pixel sur les crêtes et vagues d'écume qui viennent mourir sur le sable
+          vec3 Nw = nPert;
+          vec3 sd = normalize(uSun);
+          float dCam = length(cameraPosition - vWP);
+          float hw = wvH(vWP.xz, uT) * clamp(vDepth / 1.6, 0.12, 1.0);
+          float cn = wtn(vWP.xz * 0.35 + uT * 0.2) * 0.6 + wtn(vWP.xz * 1.3 - uT * 0.3) * 0.4;
+          // couleur : lagon menthe -> turquoise -> azur -> saphir -> bleu océan
+          vec3 base = sl(vec3(0.56, 0.97, 0.88));
+          base = mix(base, sl(vec3(0.18, 0.84, 0.84)), smoothstep(0.35, 1.1, vDepth));
+          base = mix(base, sl(vec3(0.08, 0.62, 0.86)), smoothstep(2.0, 3.2, vDepth));
+          base = mix(base, sl(vec3(0.05, 0.42, 0.78)), smoothstep(4.6, 6.6, vDepth));
+          base = mix(base, sl(vec3(0.02, 0.2, 0.52)), smoothstep(30.0, 170.0, vShore));
+          base *= 1.0 + hw * 0.8;                                    // crêtes traversées de lumière
+          base *= 0.78 + 0.32 * clamp(dot(Nw, sd) * 0.5 + 0.5, 0.0, 1.0);
+          base *= 1.0 - uNight * 0.7;
+          #ifndef WLOW
+          float lag = (1.0 - smoothstep(0.8, 4.5, vDepth)) * (1.0 - smoothstep(70.0, 170.0, dCam)) * (1.0 - uNight * 0.85);
+          if (lag > 0.0) {
+            float v1 = wvor(vWP.xz * 0.5 + vec2(uT * 0.05, -uT * 0.04), uT * 0.8);
+            float v2 = wvor(vWP.xz * 0.85 + vec2(7.0 - uT * 0.06, uT * 0.03), uT * 1.1);
+            base += sl(vec3(0.9, 1.0, 0.96)) * ((1.0 - smoothstep(0.0, 0.1, v1)) * 0.6 + (1.0 - smoothstep(0.0, 0.07, v2)) * 0.35) * lag * 0.4;
+          }
+          #endif
+          // reflet du ciel (fresnel de Schlick)
+          vec3 R = reflect(-V, Nw); R.y = abs(R.y);
+          float fres = 0.02 + 0.98 * pow(1.0 - max(dot(V, Nw), 0.0), 5.0);
+          vec3 col = mix(base, skyCol(R), clamp(fres * 1.1, 0.0, 0.88));
+          // chemin du soleil (ou de la lune) : tache vive, traînée douce et paillettes en étoile
+          float sg = max(dot(R, sd), 0.0), wide = pow(sg, 22.0);
+          vec2 gp = vWP.xz * 0.9, gcl = floor(gp), gf = fract(gp) - 0.5;
+          float gh = wth(gcl + floor(uT * 2.5 + wth(gcl) * 7.0) * 1.7);
+          float star = max(0.0, 1.0 - length(gf) * 3.6) * (1.0 + 2.5 * max(0.0, 1.0 - min(abs(gf.x), abs(gf.y)) * 22.0));
+          float glit = step(1.0 - wide * 0.4, gh) * star * (1.0 - smoothstep(80.0, 220.0, dCam));
+          vec3 sunC = mix(mix(vec3(1.0, 0.58, 0.28), vec3(1.0, 0.96, 0.86), smoothstep(0.05, 0.45, sd.y)), vec3(0.7, 0.8, 1.0), uNight);
+          col += sunC * (pow(sg, 900.0) * 5.0 + pow(sg, 80.0) * 0.55 + wide * 0.07 + glit * 2.2) * (1.0 - uNight * 0.75);
+          // écume : crêtes du large (par pixel), liseré du rivage, vagues d'écume qui arrivent
+          // moutons : petites taches éparses, seulement au sommet des plus hautes vagues
+          float wf = wtn(vWP.xz * 0.7 + vec2(uT * 0.4, -uT * 0.25)) * 0.65 + wtn(vWP.xz * 2.1 - uT * 0.5) * 0.35;
+          float crest = smoothstep(0.7, 0.76, wf) * smoothstep(0.2, 0.32, hw) * smoothstep(1.5, 3.5, vDepth) * (1.0 - smoothstep(150.0, 320.0, dCam));
+          // liseré à la vraie ligne d'eau (profondeur ~0) et vagues d'écume parallèles au rivage
+          float edge = 1.0 - smoothstep(0.12, 0.45, vDepth + (cn - 0.5) * 0.3);
+          float lines = smoothstep(0.84, 0.92, sin(vShore * 0.85 + uT * 1.6) + (cn - 0.5) * 0.55) * (1.0 - smoothstep(3.0, 13.0, vShore)) * (1.0 - smoothstep(0.8, 2.2, vDepth));
+          float foam = max(max(edge, lines * 0.85), crest * 0.7);
+          col = mix(col, sl(vec3(0.97, 1.0, 1.0)) * (1.0 - uNight * 0.6), foam);
+          // au loin, la mer se fond dans l'horizon du ciel
+          col = mix(col, uMid, smoothstep(900.0, 3200.0, dCam) * 0.35);
+          outgoingLight = col;
+          diffuseColor.a = max(mix(0.62, 0.93, smoothstep(0.6, 3.0, vDepth)), foam);
         } else {
           // vue du dessous (plongée) : la surface est un miroir bleu-vert ; en levant
           // les yeux, une fenêtre de Snell laisse voir le ciel plus clair — son bord
