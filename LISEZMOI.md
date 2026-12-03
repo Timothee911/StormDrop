@@ -42,6 +42,18 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 - 30, 50 ou 100 joueurs, modes Solo, Duo, Escouade avec coéquipiers IA.
 - Lobby avec groupe, amis, boutique du jour, passe de combat, défis, casier, paramètres.
 
+## Maisons et portes sans pixels (v11)
+
+- **Façades nettes** : les motifs des murs et des toits (briques, lames, tuiles, bardeaux, parquet, béton) ont des joints plus larges et lissés. Dès qu'un joint deviendrait plus fin qu'un pixel, il se fond en aplat propre au lieu de crénelage. Plus de pointillés ni d'escaliers de pixels sur les maisons, même sur téléphone.
+- **Nouvelles portes** :
+  - vantail mouluré avec deux panneaux en relief ;
+  - vitrage à croisillons, avec reflet ;
+  - bouton rond doré sur rosace ;
+  - plaque de propreté en laiton.
+
+  Ce sont de grands volumes simples et contrastés, lisibles en basse résolution.
+- **Image plus nette sur téléphone** : la résolution de rendu passe de 1,25× à 1,5× sur les écrans haute densité.
+
 ## Nouveau soleil et nouvelle eau (v10)
 
 - **Soleil** :
