@@ -27,8 +27,9 @@ export function houseMaterial(lowq, simple) {
         f = f * f * (3.0 - 2.0 * f);
         return mix(mix(bHash(i), bHash(i + vec2(1.0, 0.0)), f.x), mix(bHash(i + vec2(0.0, 1.0)), bHash(i + vec2(1.0, 1.0)), f.x), f.y);
       }
-      // bord adouci selon la distance : le joint s'estompe au lieu de scintiller au loin
-      float edge(float d, float w, float aa) { return smoothstep(w, w + max(aa, 0.004) * 1.5, d); }
+      // joint anticrénelé : bord adouci sur ~1 pixel, et dès que le joint devient plus fin
+      // qu'un pixel il s'efface en douceur (plus de pointillés ni d'escaliers de pixels)
+      float edge(float d, float w, float aa) { float a = max(aa, 0.002); return mix(1.0, smoothstep(w - a * 0.5, w + a, d), 1.0 - smoothstep(0.45, 1.1, a / w)); }
       vec2 blk(vec2 p, float w, float h, float shift, out vec2 id) { float r = floor(p.y / h); p.x += r * shift * w; id = vec2(floor(p.x / w), r); return vec2(fract(p.x / w) * w, fract(p.y / h) * h); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec3 fn = normalize(cross(dFdx(vWP), dFdy(vWP)));
@@ -37,16 +38,16 @@ export function houseMaterial(lowq, simple) {
         vec3 an = abs(fn);
         float u = an.x > an.z ? vWP.z : vWP.x, v = vWP.y;
         if (an.y > 0.9 && hM != 13.0) v = an.x > an.z ? vWP.x : vWP.z;
-        float aau = fwidth(u), aav = fwidth(v), px = max(aau, aav), det = 1.0 - smoothstep(0.06, 0.3, px);
+        float aau = fwidth(u), aav = fwidth(v), px = max(aau, aav), det = 1.0 - smoothstep(0.018, 0.06, px); // motif complet de près, aplat propre dès qu'il deviendrait plus fin que 4 pixels
         vec3 c = diffuseColor.rgb;
         if (hM == 1.0) {            // bardage : lames horizontales peintes, ombre sous chaque lame
-          float p = 0.23, f = fract(v / p), r = floor(v / p), j = bHash(vec2(r, 3.0)) * 3.1;
+          float p = 0.3, f = fract(v / p), r = floor(v / p), j = bHash(vec2(r, 3.0)) * 3.1;
           c *= 0.965 + 0.07 * bHash(vec2(r, floor((u + j) / 3.1)));
-          c *= mix(1.0, 0.64 + 0.36 * edge(f * p, 0.016, aav), det) * (1.0 + 0.05 * f * det);
+          c *= mix(1.0, 0.62 + 0.38 * edge(f * p, 0.03, aav), det) * (1.0 + 0.07 * f * det);
           hBump = (1.0 - f) * 0.016 * det;
         } else if (hM == 2.0) {     // brique
-          vec2 id; vec2 q = blk(vec2(u, v), 0.56, 0.21, 0.5, id);
-          float k = edge(min(q.x, 0.56 - q.x), 0.011, aau) * edge(min(q.y, 0.21 - q.y), 0.011, aav);
+          vec2 id; vec2 q = blk(vec2(u, v), 0.62, 0.26, 0.5, id);
+          float k = edge(min(q.x, 0.62 - q.x), 0.022, aau) * edge(min(q.y, 0.26 - q.y), 0.022, aav);
           float t = bHash(id); vec3 br = c * (0.82 + 0.3 * t); br = mix(br, br * vec3(0.72, 0.66, 0.68), step(0.86, bHash(id + 9.0)));
           vec3 mo = mix(c, vec3(0.72, 0.68, 0.62), 0.62);
           c = mix(c * 0.98, mix(mo, br, k), det); hBump = k * 0.012 * det;
@@ -70,7 +71,7 @@ export function houseMaterial(lowq, simple) {
         } else if (hM == 7.0) {     // bardeaux : vHU.x = mètres le long du faîte, vHU.y = rang
           float r = floor(vHU.y), w = 0.36, x = vHU.x + r * 0.18 + bHash(vec2(r, 2.0)) * 0.1, id = floor(x / w), q = fract(x / w) * w, f = fract(vHU.y);
           float ax = fwidth(vHU.x);
-          c *= mix(1.0, 0.8 + 0.36 * bHash(vec2(id, r)), det) * mix(1.0, 0.6 + 0.4 * edge(min(q, w - q), 0.012, ax), det);
+          c *= mix(1.0, 0.8 + 0.36 * bHash(vec2(id, r)), det) * mix(1.0, 0.6 + 0.4 * edge(min(q, w - q), 0.022, ax), det);
           c *= 0.86 + 0.18 * f; hBump = bHash(vec2(id, r)) * 0.02 * det;
         } else if (hM == 8.0) {     // tuiles canal
           float w = 0.3, q = fract(vHU.x / w), id = floor(vHU.x / w), r = floor(vHU.y), b = sin(q * 3.14159);
@@ -88,7 +89,7 @@ export function houseMaterial(lowq, simple) {
         } else if (hM == 13.0) {    // parquet
           if (an.y > 0.5) { float p = 0.26, r = floor(vWP.z / p), f = fract(vWP.z / p) * p, x = vWP.x + bHash(vec2(r, 4.0)) * 2.4, id = floor(x / 2.4), q = fract(x / 2.4) * 2.4, a2 = fwidth(vWP.z);
             c *= 0.82 + 0.3 * bHash(vec2(id, r)); c *= 0.9 + 0.2 * bNoise(vec2(vWP.x * 1.6 + r * 5.0, vWP.z * 24.0));
-            c *= mix(1.0, 0.6 + 0.4 * edge(min(f, p - f), 0.007, a2) * edge(min(q, 2.4 - q), 0.007, fwidth(vWP.x)), 1.0 - smoothstep(0.05, 0.2, a2)); hRough = -0.2; }
+            c *= mix(1.0, 0.6 + 0.4 * edge(min(f, p - f), 0.012, a2) * edge(min(q, 2.4 - q), 0.012, fwidth(vWP.x)), 1.0 - smoothstep(0.05, 0.2, a2)); hRough = -0.2; }
         } else if (hM == 14.0) {    // boiserie peinte
           c *= 0.97 + 0.05 * bNoise(vec2(u * 2.0, v * 2.0));
         } else if (hM == 15.0) { hRough = -0.35;
@@ -97,7 +98,7 @@ export function houseMaterial(lowq, simple) {
         } else if (hM == 17.0) {    // persienne
           float f = fract(v / 0.1); c *= mix(1.0, 0.62 + 0.45 * f, 1.0 - smoothstep(0.02, 0.07, aav)); hBump = f * 0.015;
         } else if (hM == 18.0) {    // béton banché
-          vec2 q = abs(fract(vec2(u / 2.4, v / 2.0)) - 0.5); float k = edge(0.5 - q.x, 0.005, aau * 0.4) * edge(0.5 - q.y, 0.006, aav * 0.5);
+          vec2 q = abs(fract(vec2(u / 2.4, v / 2.0)) - 0.5); float k = edge(0.5 - q.x, 0.006, aau / 2.4) * edge(0.5 - q.y, 0.007, aav / 2.0);
           c *= mix(1.0, 0.72 + 0.28 * k, det); c *= 0.92 + 0.14 * bNoise(vec2(u, v) * 0.8) + 0.03 * bNoise(vec2(u * 3.0, v * 0.5));
         } else if (hM == 19.0) {    // toile rayée
           float s = step(0.5, fract(vHU.x)); c = mix(vec3(0.93, 0.91, 0.86), c, s);
@@ -122,6 +123,8 @@ export function houseMaterial(lowq, simple) {
       float isLightGray = step(0.45, diffuseColor.r) * step(0.03, diffuseColor.b - diffuseColor.r) * step(diffuseColor.b - diffuseColor.r, 0.09) * (1.0 - isGlass);
       float isWhiteMarble = max(step(0.82, diffuseColor.r) * step(0.82, diffuseColor.g) * step(0.78, diffuseColor.b), isLightGray);
       float isBrickOrStone = step(0.3, diffuseColor.r) * step(abs(diffuseColor.r - diffuseColor.g), 0.25) * (1.0 - isGold);
+      float det0 = 1.0 - smoothstep(0.02, 0.07, max(fwidth(vWP.y), max(fwidth(vWP.x), fwidth(vWP.z))));
+      vec3 base0 = diffuseColor.rgb;
       if (isVert > 0.1 && (isGlass + isDarkGlass) < 0.5) {
         float plankY = mod(vWP.y, 0.38);
         float groove = smoothstep(0.0, 0.035, plankY) * (1.0 - smoothstep(0.345, 0.38, plankY));
@@ -144,6 +147,7 @@ export function houseMaterial(lowq, simple) {
           float grain = (bNoise(vWP.xz * 1.8 + vWP.y * 0.5) - 0.5) * 0.06;
           diffuseColor.rgb *= (siding + grain);
         }
+        diffuseColor.rgb = mix(base0 * 0.97, diffuseColor.rgb, det0); // motifs fins effacés au lieu de crénelés
         float contactAO = smoothstep(0.0, 1.1, mod(vWP.y + 0.1, 4.0));
         diffuseColor.rgb *= 0.87 + 0.13 * contactAO;
       }
@@ -157,7 +161,7 @@ export function houseMaterial(lowq, simple) {
         float shStep = 0.88 + smoothstep(0.0, 0.03, shingleY) * 0.22;
         float shRow = floor(vWP.y / 0.26);
         float tone = 0.95 + 0.1 * fract(sin(shRow * 91.13) * 43758.5453);
-        diffuseColor.rgb *= shStep * tone;
+        diffuseColor.rgb *= mix(1.0, shStep * tone, det0);
       }
       if (isGold > 0.5) {
         float shine = pow(max(0.0, sin((vWP.x + vWP.y + vWP.z) * 1.8)), 8.0) * 0.45;

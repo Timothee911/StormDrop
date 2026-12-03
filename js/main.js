@@ -107,7 +107,7 @@ const GPU_NAME = (() => { try { const gl = renderer.getContext(), e = gl.getExte
 const SOFT_GPU = /swiftshader|basic render|llvmpipe/i.test(GPU_NAME), WEAK_GPU = SOFT_GPU || /intel|uhd|iris|mali|adreno|powervr/i.test(GPU_NAME) && !/arc/i.test(GPU_NAME);
 // RÉSOLUTION ADAPTATIVE : si le jeu rame, l'image est calculée un peu moins fine plutôt que saccadée
 let resScale = 1, resT = 0, resN = 0, resHold = 3;
-function applyPixelRatio() { const d = window.devicePixelRatio; renderer.setPixelRatio(Math.min(d, LOWQ ? (SOFT_GPU ? 0.75 : 1) : WEAK_GPU ? (HIGHQ ? 1.25 : 1) : HIGHQ ? 2.5 : 1.6) * resScale); }
+function applyPixelRatio() { const d = window.devicePixelRatio; renderer.setPixelRatio(Math.min(d, LOWQ ? (SOFT_GPU ? 0.75 : 1) : WEAK_GPU ? (HIGHQ ? (d >= 2 && 'ontouchstart' in window ? 1.5 : 1.25) : 1) : HIGHQ ? 2.5 : 1.6) * resScale); }
 function adaptRes(rawDt) {
   if (document.hidden || rawDt > 0.5 || SOFT_GPU) return;
   resT += rawDt; resN++; if (resT < 2) return;
@@ -1306,7 +1306,7 @@ const PRISM_GEO = (() => {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
   g.computeVertexNormals(); return g;
 })();
-const CYL_GEO = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
+const CYL_GEO = new THREE.CylinderGeometry(0.5, 0.5, 1, 12), SPHERE_GEO = new THREE.SphereGeometry(0.5, 12, 8);
 const CYL_HI = new THREE.CylinderGeometry(0.5, 0.5, 1, 32); // tours rondes de l'Agence
 const SPH_GEO = new THREE.SphereGeometry(0.5, 16, 12);
 
@@ -1591,26 +1591,55 @@ function addDoor(s, ly, op, T, hex) {
   const g = new THREE.Group();
   const hinge = s.ax === 'x' ? [s.x + hingeU, s.z] : [s.x, s.z + hingeU];
   g.position.set(hinge[0], ly, hinge[1]);
-  const wood = matC(hex, { roughness: 0.68 });
-  const groove = matC(new THREE.Color(hex).multiplyScalar(0.7).getHex(), { roughness: 0.78 });
-  const panel = new THREE.Mesh(BOX, wood);
+  // NOUVELLE PORTE : vantail à cadre et panneaux moulurés, imposte vitrée à croisillons,
+  // bouton rond doré avec rosace, plaque de propreté — de grands volumes simples et
+  // contrastés, lisibles même en basse résolution (aucun motif fin qui crénèle)
+  const base = new THREE.Color(hex);
+  const wood = matC(hex, { roughness: 0.62 });
+  const trim = matC(base.clone().lerp(new THREE.Color(0xffffff), 0.28).getHex(), { roughness: 0.6 });
+  const recess = matC(base.clone().multiplyScalar(0.62).getHex(), { roughness: 0.7 });
+  const pane = matC(0x9fd4ef, { roughness: 0.15, metalness: 0.1, emissive: 0x1d4a66, emissiveIntensity: 0.35 });
+  const gleam = matC(0xeaf8ff, { roughness: 0.2, emissive: 0x5f8fa8, emissiveIntensity: 0.4 });
+  const brass = matC(0xffc928, { metalness: 0.5, roughness: 0.35 });
+  const brassDk = matC(0xc8901a, { metalness: 0.45, roughness: 0.45 });
+  // pièce : u le long de la porte (0 = gond), y depuis le bas, n = saillie depuis le centre du vantail
+  const part = (geo, mat, u0, u1, y0, y1, n0, n1) => {
+    const m = new THREE.Mesh(geo, mat), w = u1 - u0, h = y1 - y0, t = n1 - n0;
+    if (s.ax === 'x') { m.scale.set(w, h, t); m.position.set((u0 + u1) / 2, (y0 + y1) / 2, (n0 + n1) / 2); }
+    else { m.scale.set(t, h, w); m.position.set((n0 + n1) / 2, (y0 + y1) / 2, (u0 + u1) / 2); }
+    g.add(m); return m;
+  };
+  const TH = 0.06; // demi-épaisseur du vantail
+  part(BOX, wood, 0, dw, 0, dh, -TH, TH);
+  const st = Math.min(0.17, dw * 0.18), wy0 = dh * 0.56, wy1 = dh - 0.2;
+  for (const f of [-1, 1]) {
+    const n = (a, b) => (f > 0 ? [TH + a, TH + b] : [-TH - b, -TH - a]);
+    // imposte vitrée : chambranle clair, vitre, croisillons, reflet en biais
+    part(BOX, trim, st - 0.05, dw - st + 0.05, wy0 - 0.05, wy1 + 0.05, ...n(0, 0.025));
+    part(BOX, pane, st, dw - st, wy0, wy1, ...n(0.025, 0.03));
+    part(BOX, trim, dw / 2 - 0.025, dw / 2 + 0.025, wy0, wy1, ...n(0.025, 0.045));
+    part(BOX, trim, st, dw - st, (wy0 + wy1) / 2 - 0.025, (wy0 + wy1) / 2 + 0.025, ...n(0.025, 0.045));
+    part(BOX, gleam, st + 0.06, st + 0.13, wy0 + (wy1 - wy0) * 0.55, wy1 - 0.06, ...n(0.03, 0.034));
+    // deux panneaux moulurés en bas : cadre en creux sombre, panneau central bombé
+    const pw = (dw - st * 2 - 0.08) / 2;
+    for (let i = 0; i < 2; i++) {
+      const u0 = st + i * (pw + 0.08), py0 = 0.3, py1 = wy0 - 0.2;
+      part(BOX, recess, u0, u0 + pw, py0, py1, ...n(0, 0.012));
+      part(BOX, wood, u0 + 0.05, u0 + pw - 0.05, py0 + 0.05, py1 - 0.05, ...n(0.012, 0.032));
+      part(BOX, trim, u0 + 0.05, u0 + pw - 0.05, py1 - 0.07, py1 - 0.05, ...n(0.032, 0.036)); // arête éclairée du panneau
+    }
+    // plaque de propreté et bouton rond sur rosace
+    part(BOX, brassDk, 0.08, dw - 0.08, 0.04, 0.2, ...n(0, 0.012));
+    const kx = dw - 0.14;
+    const ro = part(CYL_GEO, brassDk, kx - 0.06, kx + 0.06, 0.97, 1.09, ...n(0, 0.02)); // rosace : disque à plat contre le vantail
+    if (s.ax === 'x') ro.rotation.x = Math.PI / 2; else ro.rotation.z = Math.PI / 2;
+    ro.scale.set(0.12, 0.02, 0.12);
+    part(SPHERE_GEO, brass, kx - 0.045, kx + 0.045, 0.985, 1.075, ...n(0.03, 0.12));
+  }
+  const panel = new THREE.Mesh(BOX, DOOR_HIT); // cible invisible des tirs (vantail plein)
   if (s.ax === 'x') { panel.scale.set(dw, dh, 0.12); panel.position.set(dw / 2, dh / 2, 0); }
   else { panel.scale.set(0.12, dh, dw); panel.position.set(0, dh / 2, dw / 2); }
-  panel.castShadow = true; panel.receiveShadow = true;
-  g.add(panel);
-  // panneaux en creux + poignée dorée des deux côtés
-  for (let pn = 0; pn < 2; pn++) for (const f of [-1, 1]) {
-    const gg = new THREE.Mesh(BOX, groove);
-    const gy = 0.32 + pn * (dh * 0.52), gh = dh * 0.3, gw = dw - 0.46;
-    if (s.ax === 'x') { gg.scale.set(gw, gh, 0.03); gg.position.set(dw / 2, gy + gh / 2, f * 0.075); }
-    else { gg.scale.set(0.03, gh, gw); gg.position.set(f * 0.075, gy + gh / 2, dw / 2); }
-    g.add(gg);
-  }
-  const handle = new THREE.Mesh(BOX, matC(0xffc928, { metalness: 0.4, roughness: 0.4 }));
-  if (s.ax === 'x') { handle.scale.set(0.06, 0.3, 0.24); handle.position.set(dw - 0.17, 1.05, 0); }
-  else { handle.scale.set(0.24, 0.3, 0.06); handle.position.set(0, 1.05, dw - 0.17); }
-  g.add(handle);
-  bake(g, 'porte' + s.ax + op.w + '|' + op.y1 + '|' + hex); panel.material = DOOR_HIT; panel.castShadow = false; g.add(panel); // panel : cible des tirs, invisible
+  bake(g, 'porte2' + s.ax + op.w + '|' + op.y1 + '|' + hex); panel.castShadow = false; g.add(panel); // panel : cible des tirs, invisible
   scene.add(g);
   const d = {
     group: g, panel, open: false, broken: false, angle: 0, hx: hinge[0], hz: hinge[1], ly,
