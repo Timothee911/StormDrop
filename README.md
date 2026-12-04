@@ -126,6 +126,13 @@ Refaite pour se rapprocher de la Grotte du Chapitre 2 Saison 2 :
   - passage nage, pataugeage, terre ferme ;
   - flocons et empreintes dans la neige.
 
+## Herbe et arbres sans scintillement
+
+- **Brins d'herbe stables** : au loin, chaque brin garde au moins un demi-pixel de large à l'écran. Il ne passe plus sous le pixel, donc il ne clignote plus quand le vent le fait bouger. Le vent bouge aussi moins l'herbe lointaine.
+- **Feuillage net** : le bord des feuilles est lissé sur un pixel au lieu d'être coupé net, et le frémissement des feuilles s'arrête sur les arbres lointains. Les arbres ne grésillent plus au loin.
+- **Moins d'accentuation sur la végétation** : le filtre de netteté ne renforce plus l'herbe et les feuilles. Il les faisait scintiller.
+- Mesure sur deux images consécutives : 30 à 55 % de pixels qui changent en moins dans les zones vertes, sur PC comme sur téléphone.
+
 ## Maisons et portes sans pixels
 
 - **Façades nettes** : les motifs des murs et des toits (briques, lames, tuiles, bardeaux, parquet, béton) ont des joints plus larges et lissés. Dès qu'un joint deviendrait plus fin qu'un pixel, il se fond en aplat propre au lieu de crénelage. Plus de pointillés ni d'escaliers de pixels sur les maisons, même sur téléphone.

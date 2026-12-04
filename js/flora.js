@@ -50,6 +50,7 @@ export function createFlora(scene, wind, { lowq = false, highq = false } = {}) {
       if (o.fade) body += `\ntransformed *= 1.0 - smoothstep(${(o.fade * 0.88).toFixed(1)}, ${o.fade.toFixed(1)}, distance(ip, uCamP));`;
       if (o.sway) body += `\nfloat sw = sin(uWind * 1.5 + ip.x * 0.13 + ip.z * 0.09 + position.y * 0.5) * 0.6 + sin(uWind * 3.1 + ip.x * 0.4 + position.x * 1.7 + position.z * 1.3) * 0.25;
         float swk = ${o.sway.toFixed(4)} * ${leafy ? 'position.y' : 'position.y * position.y * 2.0'};
+        sw = sin(uWind * 1.5 + ip.x * 0.13 + ip.z * 0.09 + position.y * 0.5) * 0.6 + (sw - sin(uWind * 1.5 + ip.x * 0.13 + ip.z * 0.09 + position.y * 0.5) * 0.6) * (1.0 - smoothstep(25.0, 70.0, distance(ip, uCamP))); // frisson des feuilles coupé au loin
         transformed.x += sw * swk; transformed.z += sw * swk * 0.6;`;
       if (o.snow) { head += '\nattribute float aSnowI; varying float vSnow; varying vec3 vSP;'; body += '\nvSnow = aSnowI * smoothstep(-0.25, 0.45, objectNormal.y + color.r * 0.25 - 0.2); vSP = (instanceMatrix * vec4(position, 1.0)).xyz;'; }
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + head).replace('#include <begin_vertex>', '#include <begin_vertex>' + body);
@@ -84,7 +85,10 @@ export function createFlora(scene, wind, { lowq = false, highq = false } = {}) {
             diffuseColor.rgb *= mix(0.6, 1.2, smoothstep(0.05, 0.95, up * 0.75 + tuft * 0.35)) * (0.86 + 0.28 * big);
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.12, 0.72), smoothstep(0.55, 0.95, up * 0.6 + tuft * 0.5) * 0.6);
           }` : ''}
-          #include <alphatest_fragment>`)
+          // découpe des feuilles stable : l'alpha est re-durci d'après sa variation à l'écran,
+          // les feuilles gardent leur forme de loin (mipmaps) au lieu de fondre et de grésiller
+          diffuseColor.a = clamp((diffuseColor.a - 0.35) / max(fwidth(diffuseColor.a), 0.0001) + 0.5, 0.0, 1.0);
+          if (diffuseColor.a < 0.5) discard;`)
           .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.0; // feuillage : pas de trait de contour (outline.js)');
       }
     };

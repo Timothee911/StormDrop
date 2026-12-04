@@ -59,7 +59,7 @@ void main() {
   #ifdef FX
   // netteté : compense une image calculée un peu moins fine que l'écran
   vec3 nb = texture2D(tColor, vUv + vec2(texel.x, 0.0)).rgb + texture2D(tColor, vUv - vec2(texel.x, 0.0)).rgb + texture2D(tColor, vUv + vec2(0.0, texel.y)).rgb + texture2D(tColor, vUv - vec2(0.0, texel.y)).rgb;
-  col = max(col + clamp((col * 4.0 - nb) * mix(0.05, 0.11, c.a), -0.08, 0.08), 0.0);
+  col = max(col + clamp((col * 4.0 - nb) * mix(0.0, 0.11, c.a), -0.08, 0.08), 0.0); // herbe et feuillage (alpha 0) : aucun renforcement, sinon ils grésillent
   #ifdef AO
   vec2 ao2 = texture2D(tAO, vUv).rg * 0.36;
   ao2 += (texture2D(tAO, vUv + aoTexel * vec2(1.5, 0.5)).rg + texture2D(tAO, vUv + aoTexel * vec2(-0.5, 1.5)).rg + texture2D(tAO, vUv + aoTexel * vec2(-1.5, -0.5)).rg + texture2D(tAO, vUv + aoTexel * vec2(0.5, -1.5)).rg) * 0.16;
