@@ -5,6 +5,8 @@ import { loadSettings, saveSettings, settingsForm, keyLabel } from './settings.j
 import { createOutline } from './outline.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createGrass, GRASS_GLSL } from './grass.js';
+import { surfaceNets, sdBox, rockNoise, rockBlob } from './caverock.js';
+import { createMissions } from './missions.js';
 import { M, S, houseMaterial, glassMaterial, prism, tileRows, gableParts, archPoly, awningGeo } from './housemat.js';
 import { createFlora, scatterPlants, TREE_INFO, MEUBLE_SIZE } from './flora.js';
 import { createFX } from './fx.js';
@@ -78,6 +80,10 @@ BOT_COUNT = PLAYER_TOTAL - 1;
 setVolumes(SET.volume, SET.music);
 const IN_FRAME = window.parent !== window;
 const DIFF = { facile: { dmg: 0.5, aim: 0.55, react: 1.6 }, normal: { dmg: 0.72, aim: 0.72, react: 1.35 }, difficile: { dmg: 0.95, aim: 0.9, react: 1.1 } }[LOAD.diff || 'normal'] || { dmg: 0.72, aim: 0.72, react: 1.35 };
+// MENACE PROGRESSIVE : au fil de la partie (phases de tempête, joueurs
+// éliminés), les adversaires visent mieux, réagissent plus vite et frappent un
+// peu plus fort — et les missions rapportent davantage. Niveaux 0 à 3.
+const THR = { lvl: 0, aim: 1, react: 1, dmg: 1, xp: 1, acc: 0 };
 const stats = { chests: 0, builds: 0, damage: 0, harvested: 0, headshots: 0, supply: 0 };
 let matchXP = 0; const xpLog = {}; let xpFinal = false, wonMatch = false;
 function addXP(label, n, quiet) { n = Math.round(n); if (n <= 0) return; matchXP += n; xpLog[label] = (xpLog[label] || 0) + n; if (!quiet) xpPop(label, n); }
@@ -2788,6 +2794,7 @@ function updateParticles(dt) {
 }
 const fx = createFX(scene, camera, { low: LOWQ });
 let play = null; // mécaniques de jeu (play.js), créées quand l'île est prête
+let missions = null; // missions de partie (missions.js)
 const tracers = [];
 const tracerMat = new THREE.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
 for (let i = 0; i < 50; i++) { const m = new THREE.Mesh(BOX, tracerMat.clone()); m.visible = false; scene.add(m); tracers.push({ m, life: 0 }); }
@@ -4099,7 +4106,7 @@ function fire(ch, origin, dir, ads) {
     if (hit.type === 'char') {
       const t = hit.char;
       let dmg = W.dmg * RAR[it.rarity].mult * falloff(W, hit.distance) * (hit.head ? (W.head || 2) : 1);
-      if (!ch.isPlayer) dmg *= t.isPlayer ? BOT_DMG * DIFF.dmg : 0.9;
+      if (!ch.isPlayer) dmg *= t.isPlayer ? BOT_DMG * DIFF.dmg * THR.dmg : 0.9;
       if (t.team !== undefined && t.team === ch.team) continue;
       if (t.shield > 0) shieldHit = true;
       const r = damageChar(t, dmg, ch, hit.head, W.name, true);
@@ -4631,7 +4638,7 @@ function botThink(b, dt) {
         if (d < d1) { c3 = c2; d3 = d2; c2 = c1; d2 = d1; c1 = c; d1 = d; } else if (d < d2) { c3 = c2; d3 = d2; c2 = c; d2 = d; } else if (d < d3) { c3 = c; d3 = d; }
       }
       const best = c1 && canSee(b, c1) ? c1 : c2 && canSee(b, c2) ? c2 : c3 && canSee(b, c3) ? c3 : null;
-      if (best) { b.target = best; b.react = rand(0.8, 1.6) * DIFF.react; }
+      if (best) { b.target = best; b.react = rand(0.8, 1.6) * DIFF.react * THR.react; }
       // ennemi signalé par le joueur : les coéquipiers le prennent pour cible
       if (b.mate && ping.on && ping.kind === 'enemy' && ping.target.alive && ping.target.pos.distanceTo(b.pos) < 90 && b.target !== ping.target) { b.target = ping.target; b.react = rand(0.3, 0.6) * DIFF.react; }
     } else {
@@ -4716,7 +4723,7 @@ function botThink(b, dt) {
     // aim & shoot
     if (b.react <= 0 && W) {
       b.burst -= dt;
-      if (b.burst < -rand(1.2, 2.4) * DIFF.react) b.burst = rand(0.5, 1.1);
+      if (b.burst < -rand(1.2, 2.4) * DIFF.react * THR.react) b.burst = rand(0.5, 1.1);
       if (b.burst > 0 || W.melee) {
         _o.copy(b.pos); _o.y += 1.55;
         _v3.copy(tp); _v3.y += b.target.downed ? rand(0.15, 0.5) : rand(0.9, 1.7);
@@ -4724,7 +4731,7 @@ function botThink(b, dt) {
         // tir prédictif : on mène la cible mobile comme un vrai joueur
         _v3.addScaledVector(b.target.vel, Math.min(0.7, dist / 110));
         _v2.subVectors(_v3, _o).normalize();
-        const err = (0.05 + dist * 0.0009) / (b.skill * DIFF.aim) + (b.target.vel.lengthSq() > 9 ? 0.03 : 0) + (b.target.crouch ? 0.01 : 0);
+        const err = (0.05 + dist * 0.0009) / (b.skill * DIFF.aim * THR.aim) + (b.target.vel.lengthSq() > 9 ? 0.03 : 0) + (b.target.crouch ? 0.01 : 0);
         _v2.x += (MR() - 0.5) * err * 2; _v2.y += (MR() - 0.5) * err * 2; _v2.z += (MR() - 0.5) * err * 2; _v2.normalize();
         if (W.melee) { if (dist < 2.8) fire(b, _o, _v2, false); }
         else if (dist < W.range) fire(b, _o, _v2, false);
@@ -4856,7 +4863,7 @@ function henchThink(h, dt) {
         _v3.copy(tp); _v3.y += h.target.downed ? rand(0.15, 0.5) : rand(0.9, 1.7);
         const dist = _o.distanceTo(_v3);
         _v2.subVectors(_v3, _o).normalize();
-        const err = (0.06 + dist * 0.001) / (h.skill * DIFF.aim) + (h.target.vel.lengthSq() > 9 ? 0.03 : 0);
+        const err = (0.06 + dist * 0.001) / (h.skill * DIFF.aim * THR.aim) + (h.target.vel.lengthSq() > 9 ? 0.03 : 0);
         _v2.x += (MR() - 0.5) * err * 2; _v2.y += (MR() - 0.5) * err * 2; _v2.z += (MR() - 0.5) * err * 2; _v2.normalize();
         if (W.melee) { if (dist < 2.8) fire(h, _o, _v2, false); }
         else if (dist < W.range) fire(h, _o, _v2, false);
@@ -5304,6 +5311,13 @@ function gshell(x, y, z, w, h, d, hex = 0x5b6472) {
   makeStructBox(x, y, z, w, h, d, CAVE_HIDDEN, { indestructible: true, shadow: false });
   gdeco(BOX, hex, x, y + h / 2, z, w, h, d);
 }
+// bloc ROCHEUX de la Grotte : collider invisible ; la roche visible n'est plus
+// une boîte mais extraite de l'union de ces blocs (roche organique, caverock.js)
+const grottoSdf = [], grottoExtra = [];
+function grock(x, y, z, w, h, d) {
+  makeStructBox(x, y, z, w, h, d, CAVE_HIDDEN, { indestructible: true, shadow: false });
+  grottoSdf.push({ x, y: y + h / 2, z, hx: w / 2, hy: h / 2, hz: d / 2 });
+}
 // base de l'Ombre (Grotte) : métal sombre, vitrages et liserés lumineux, chacun
 // fusionné en UN maillage (3 appels de rendu pour toute la base)
 const gMetal = [], gGlass = [], gGlow = [];
@@ -5325,8 +5339,10 @@ function gpane(x, y, z, w, h, d) {
 const gglow = (hex, x, y, z, w, h, d, geo = BOX) => mdeco(geo, hex, x, y, z, w, h, d, 0, 0, 0, gGlow);
 let grottoRockMesh = null; // exposé à la QA : raycast vers le haut = « caverne couverte »
 function finishGrotto() {
-  if (!grottoGeos.length) return;
-  const geos = grottoGeos.map((g) => colorize(g.geo.clone().applyMatrix4(g.m), g.color));
+  if (!grottoGeos.length && !grottoExtra.length) return;
+  const strip = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n !== g) g.dispose(); for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') n.deleteAttribute(k); return n; };
+  const geos = grottoGeos.map((g) => strip(colorize(g.geo.clone().applyMatrix4(g.m), g.color))).concat(grottoExtra);
+  grottoExtra.length = 0;
   const mesh = new THREE.Mesh(mergeGeometries(geos), CAVE_MAT);
   geos.forEach((x) => x.dispose());
   mesh.castShadow = true; mesh.receiveShadow = true;
@@ -5342,6 +5358,131 @@ function finishGrotto() {
   batch(gMetal, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.42 }), true);
   batch(gGlass, new THREE.MeshStandardMaterial({ color: 0x8fd3ff, transparent: true, opacity: 0.26, metalness: 0.2, roughness: 0.05, depthWrite: false }), false);
   batch(gGlow, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), false);
+}
+// ---- ROCHE ORGANIQUE DE LA GROTTE : la roche visible est extraite d'un champ
+// de distance (caverock.js). Roche = union des blocs rocheux (colliders) +
+// remplissage de la salle, de l'arche et du puits, MOINS l'air : salle à voûte
+// arrondie, tunnel d'entrée en arche, puits, lagon. Le bruit froisse parois,
+// voûte et cratère mais s'annule au ras du sol (on marche sur du plat).
+function buildGrottoRock(G) {
+  const KX = G.cavernX, KZ = G.cavernZ, FY = G.floor1, HW = 13.15;
+  const ss = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
+  const rrect = (qx, qz, r) => { const ax = qx + r, az = qz + r; return Math.hypot(Math.max(ax, 0), Math.max(az, 0)) + Math.min(Math.max(ax, az), 0) - r; };
+  const boxes = grottoSdf.concat([
+    { x: KX, y: 8, z: KZ, hx: 14.2, hy: 5, hz: 14.2 },            // salle (comblée puis creusée)
+    { x: 283, y: 6.1, z: 165, hx: 1.25, hy: 2.75, hz: 5.6 },       // arche
+    { x: KX, y: 17.65, z: KZ, hx: (G.shaftX1 - G.shaftX0) / 2 + 0.1, hy: 4.8, hz: (G.shaftZ1 - G.shaftZ0) / 2 + 0.1 }, // puits
+  ]);
+  const lag = { x: (G.lagX0 + G.lagX1) / 2, y: (G.lagFloor + FY + 0.6) / 2, z: (G.lagZ0 + G.lagZ1) / 2, hx: (G.lagX1 - G.lagX0) / 2, hy: (FY + 0.6 - G.lagFloor) / 2, hz: (G.lagZ1 - G.lagZ0) / 2 };
+  const shHX = (G.shaftX1 - G.shaftX0) / 2 - 0.15, shHZ = (G.shaftZ1 - G.shaftZ0) / 2 - 0.15;
+  const shX = (G.shaftX0 + G.shaftX1) / 2, shZ = (G.shaftZ0 + G.shaftZ1) / 2;
+  const air = (x, y, z) => {
+    // salle : coins arrondis, voûte qui s'abaisse en berceau près des parois
+    // (sauf au-dessus de la base de l'Ombre, adossée au coin nord-ouest)
+    const dxz = rrect(Math.abs(x - KX) - HW, Math.abs(z - KZ) - HW, 2.5);
+    const baseK = (1 - ss(271, 275, x)) * (1 - ss(160, 164, z));
+    const ceil = 12.45 - 3.1 * (1 - baseK) * Math.pow(1 - ss(0, 5.5, -dxz), 2);
+    let d = Math.max(dxz, y - ceil, FY - y);
+    // tunnel d'entrée : arche (demi-largeur 5,5, clé de voûte 8,55) jusqu'au canyon
+    if (x > 272) d = Math.min(d, Math.max(rrect(Math.abs(z - 165) - 5.5, y - 8.55, 2.7), FY - y, 274.5 - x));
+    // puits : ouverture carrée aux angles adoucis, de la voûte au cratère
+    d = Math.min(d, Math.max(rrect(Math.abs(x - shX) - shHX, Math.abs(z - shZ) - shHZ, 1.1), 9.5 - y));
+    // lagon intérieur
+    return Math.min(d, sdBox(x, y, z, lag));
+  };
+  const field = (x, y, z) => {
+    const ar = air(x, y, z);
+    if (ar < -2.4) return ar; // en plein dans l'air de la grotte
+    // distance aux blocs, plafonnée à 2,5 m (seul le voisinage de la surface compte)
+    let r = 2.5;
+    for (let i = 0; i < boxes.length; i++) {
+      const bb = boxes[i];
+      if (Math.abs(x - bb.x) - bb.hx > 2.5 || Math.abs(y - bb.y) - bb.hy > 2.5 || Math.abs(z - bb.z) - bb.hz > 2.5) continue;
+      const v = sdBox(x, y, z, bb); if (v < r) r = v;
+    }
+    let f = Math.min(-r, ar); // > 0 : roche (dans un bloc ET hors de l'air)
+    if (f > -2.2 && f < 2.2) {
+      const amp = ss(FY + 0.25, FY + 1.7, y);
+      if (amp > 0) f += amp * (rockNoise(x, y, z) * 0.85 - 0.22);
+    }
+    return f;
+  };
+  const lin = (v) => Math.pow(Math.max(0, v), 2.2);
+  const geo = surfaceNets({
+    x0: 246, y0: -5, z0: 137, x1: 291.5, y1: 30.5, z1: 193, h: 0.72, field,
+    // faces enterrées loin de toute cavité : invisibles, on ne les garde pas
+    keep: (x, y, z) => !(y < terrainH(x, z) - 0.6 && air(x, y, z) > 1.3),
+    color: (x, y, z, nx, ny, nz, o) => {
+      const n = rockNoise(x * 0.6 + 40, y * 0.6, z * 0.6);
+      const band = Math.sin(y * 1.55 + n * 2.4) * 0.5 + 0.5; // strates
+      let r = 0.43 + band * 0.08 + n * 0.05, g = 0.39 + band * 0.07 + n * 0.04, b = 0.35 + band * 0.05 + n * 0.035;
+      const inCave = y < 13 && Math.abs(x - KX) < 15.5 && Math.abs(z - KZ) < 15.5;
+      if (ny > 0.8 && y < FY + 0.5) { // sol : poussière claire, flaques et zones humides plus sombres
+        const wet = ss(-0.2, 0.6, rockNoise(x * 0.22 + 90, 0, z * 0.22));
+        r = 0.5 - wet * 0.08 + n * 0.02; g = 0.45 - wet * 0.07 + n * 0.02; b = 0.39 - wet * 0.05 + n * 0.015;
+        const sh = Math.hypot(x - shX, z - shZ); // mousse sous la lumière du puits
+        const m = (1 - ss(3.5, 8.5, sh)) * ss(-0.5, 0.5, rockNoise(x * 0.3 - 20, 1, z * 0.3)) * 0.75;
+        r += (0.3 - r) * m; g += (0.43 - g) * m; b += (0.2 - b) * m;
+      } else if (inCave) { // voûte plus sombre (dégradé selon l'orientation), pied des parois sali
+        const dk = (1 - 0.26 * ss(0.1, -0.9, ny)) * (0.84 + 0.16 * ss(FY, FY + 3, y));
+        r *= dk; g *= dk; b *= dk * 1.03;
+      }
+      if (!inCave && ny > 0.5) { // dessus du cratère et de la falaise : mousse et herbe rase
+        const m = Math.min(1, (ny - 0.5) * 2.4) * ss(-0.35, 0.15, n);
+        r += (0.3 - r) * m; g += (0.45 - g) * m; b += (0.2 - b) * m;
+      }
+      if (x > 283.6 && y > FY) { r *= 1.12; g *= 1.1; b *= 1.08; } // falaise au soleil
+      o[0] = lin(r); o[1] = lin(g); o[2] = lin(b);
+    },
+  });
+  grottoExtra.push(geo);
+  // bornes de la falaise est (QA : elle regarde l'océan)
+  {
+    const P = geo.attributes.position, sb = new THREE.Box3();
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      if (x > 282.5 && y > FY - 0.1 && z > 149 && z < 181) sb.expandByPoint(_dp.set(x, y, z));
+    }
+    grottoSkullBounds = sb;
+  }
+  // hauteur de la voûte au-dessus d'un point de la salle
+  const ceilAt = (x, z) => { for (let y = FY + 2; y < 14; y += 0.1) if (field(x, y, z) > 0) return y; return 13; };
+  const R = mulberry32(9071), rr = (a, b) => a + (b - a) * R();
+  const blob = (...a) => grottoExtra.push(rockBlob(...a));
+  // STALACTITES : grappes pendues à la voûte (hors du puits, de la base et de la cascade)
+  for (let i = 0, n = 0; i < 400 && n < 46; i++) {
+    const x = rr(KX - 12.6, KX + 12.6), z = rr(KZ - 12.6, KZ + 12.6);
+    if (x > G.shaftX0 - 1.5 && x < G.shaftX1 + 1.5 && z > G.shaftZ0 - 1.5 && z < G.shaftZ1 + 1.5) continue;
+    if (x < 272.5 && z < 161.5) continue;            // base de l'Ombre
+    if (Math.hypot(x - 278.6, z - 153.7) < 2.5) continue; // cascade
+    if (x > 276 && Math.abs(z - 165) < 6.5) continue; // arche d'entrée
+    const cy = ceilAt(x, z); if (cy < 9.2) continue;
+    const L = rr(0.9, 2.8) * (R() < 0.15 ? 1.6 : 1), w = rr(0.22, 0.5) * (0.6 + L * 0.2);
+    blob(x, cy - L * 0.5 + 0.3, z, w, L * 0.5 + 0.35, w, 0x6e6861, i, { taper: 0.95, rough: 0.32 });
+    if (R() < 0.5) { const L2 = L * rr(0.35, 0.6); blob(x + rr(-0.7, 0.7), cy - L2 * 0.5 + 0.25, z + rr(-0.7, 0.7), w * 0.6, L2 * 0.5 + 0.3, w * 0.6, 0x77716a, i + 50, { taper: 0.95, rough: 0.3 }); }
+    n++;
+  }
+  // STALAGMITES et éboulis au pied des parois (emplacements libres de la salle)
+  for (const [x, z, s] of [[281.2, 176.8, 1.0], [281.4, 174.7, 0.6], [256.9, 173.1, 0.7], [256.8, 177.2, 0.55], [280.6, 177.3, 0.5], [274.4, 177.4, 0.45]]) {
+    blob(x, FY + s * 1.1, z, s * 0.55, s * 1.4, s * 0.55, 0x8a847c, x + z, { taper: -0.9, rough: 0.2 });
+    blob(x + 0.5, FY + 0.1, z - 0.3, s * 0.5, s * 0.35, s * 0.45, 0x6f6a64, x * 3 + z, { rough: 0.3 });
+  }
+  // FALAISE : contreforts rocheux de part et d'autre de l'arche, éboulis au pied
+  const archClamp = (p) => { // jamais dans le passage de l'arche (z 159,5-170,5, y < 9)
+    if (p[0] > 281 && Math.abs(p[2] - 165) < 5.9 && p[1] < 9.1) {
+      if (p[1] > 7.2) p[1] = 9.1; else p[2] = 165 + Math.sign(p[2] - 165 || 1) * 5.9;
+    }
+  };
+  for (const [x, z, s] of [[286.6, 157.6, 0.9], [287.4, 156.2, 0.6], [286.4, 172.5, 1.0], [287.8, 174.2, 0.55], [288.6, 158.1, 0.45], [286.6, 178.0, 1.1], [286.6, 151.8, 1.0]])
+    blob(x + 0.8, FY + s * 0.3, z, s * 0.8, s * 0.6, s * 0.7, 0x7f7a73, x + z * 3, { rough: 0.45, moss: 0.5, clamp: archClamp });
+  // CRATÈRE : blocs éboulés et moussus autour du puits
+  for (let i = 0, n = 0; i < 200 && n < 26; i++) {
+    const x = rr(252, 281), z = rr(145, 185);
+    if (x > G.shaftX0 - 2.6 && x < G.shaftX1 + 2.6 && z > G.shaftZ0 - 2.6 && z < G.shaftZ1 + 2.6) continue;
+    const s = rr(0.6, 1.9);
+    blob(x, 22.3 + s * 0.15, z, s * 1.2, s * 0.7, s, 0x7c766e, i * 1.3, { rough: 0.35, moss: 0.8 });
+    n++;
+  }
 }
 // La Plateforme : hauteurs du pont (dessous RIG_DY, dessus RIG_DT) — le POI
 // est EN PLEINE MER (plus d'îlot dessous), les pieds s'ancrent sur les fonds.
@@ -6898,13 +7039,13 @@ function buildSpyPOI(p) {
     // ---- CAVERNE : grande salle sous la montagne (sol 3,4 au-dessus de la mer,
     // voûte 12,9). Le sol est en trois dalles autour du LAGON (coin nord-est) ;
     // dalles et parois descendent à -5 pour fermer le bassin sous l'eau.
-    gshell(KX, -5, 169.5, 31, 8.4, 22, ROCK_A);       // dalle sud (z 158,5-180,5)
-    gshell(262.75, -5, 154, 18.5, 8.4, 9, ROCK_A);    // dalle nord-ouest (x 253,5-272)
-    gshell(282.4, -5, 154, 4.2, 8.4, 9, ROCK_A);      // dalle nord-est (x 280,3-284,5)
+    grock(KX, -5, 169.5, 31, 8.4, 22);       // dalle sud (z 158,5-180,5)
+    grock(262.75, -5, 154, 18.5, 8.4, 9);    // dalle nord-ouest (x 253,5-272)
+    grock(282.4, -5, 154, 4.2, 8.4, 9);      // dalle nord-est (x 280,3-284,5)
     const WH = 20.9;
-    gshell(KX, -5, KZ - 13.5, 28.6, WH, 1.4, ROCK_B); // paroi nord (top 15,9)
-    gshell(KX, -5, KZ + 13.5, 28.6, WH, 1.4, ROCK_B); // paroi sud
-    gshell(KX - 13.5, -5, KZ, 1.4, WH, 28.6, ROCK_B); // paroi ouest (côté île : pleine)
+    grock(KX, -5, KZ - 13.5, 28.6, WH, 1.4); // paroi nord (top 15,9)
+    grock(KX, -5, KZ + 13.5, 28.6, WH, 1.4); // paroi sud
+    grock(KX - 13.5, -5, KZ, 1.4, WH, 28.6); // paroi ouest (côté île : pleine)
     // paroi est : la FAÇADE CRÂNE (plus bas) — sa bouche est l'entrée à pied
 
     // ---- MONTAGNE : le relief du terrain (world.js) est la montagne ; ces
@@ -6914,48 +7055,33 @@ function buildSpyPOI(p) {
     {
       const CZ = KZ, X0 = G.shaftX0, X1 = G.shaftX1, Z0 = G.shaftZ0, Z1 = G.shaftZ1;
       // ÉTAGE 0 (12,9 -> 17,9)
-      gshell(281.5, 12.9, CZ, 5, 5, 40, ROCK_B);          // massif est (derrière le crâne)
-      gshell(272, 12.9, CZ - 17.2, 36, 5, 16, ROCK_B);    // massif nord
-      gshell(269, 12.9, CZ + 13.85, 30, 5, 9.3, ROCK_B);  // massif sud
-      gshell(256.5, 12.9, CZ, 4.2, 5, 28.6, ROCK_B);      // massif ouest
+      grock(281.5, 12.9, CZ, 5, 5, 40);          // massif est (derrière la falaise)
+      grock(272, 12.9, CZ - 17.2, 36, 5, 16);    // massif nord
+      grock(269, 12.9, CZ + 13.85, 30, 5, 9.3);  // massif sud
+      grock(256.5, 12.9, CZ, 4.2, 5, 28.6);      // massif ouest
       // massif central PERCÉ par le puits : quatre blocs autour de l'ouverture
-      gshell((258.25 + X0) / 2, 12.9, CZ, X0 - 258.25, 5, 19, ROCK_B);
-      gshell((X1 + 279.75) / 2, 12.9, CZ, 279.75 - X1, 5, 19, ROCK_B);
-      gshell(KX, 12.9, (155.5 + Z0) / 2, X1 - X0, 5, Z0 - 155.5, ROCK_B);
-      gshell(KX, 12.9, (Z1 + 174.5) / 2, X1 - X0, 5, 174.5 - Z1, ROCK_B);
+      grock((258.25 + X0) / 2, 12.9, CZ, X0 - 258.25, 5, 19);
+      grock((X1 + 279.75) / 2, 12.9, CZ, 279.75 - X1, 5, 19);
+      grock(KX, 12.9, (155.5 + Z0) / 2, X1 - X0, 5, Z0 - 155.5);
+      grock(KX, 12.9, (Z1 + 174.5) / 2, X1 - X0, 5, 174.5 - Z1);
       // ÉTAGE 1 (17,9 -> 22,4) : fond du cratère, percé lui aussi
-      gshell(282, 17.9, CZ, 4, 4.5, 40, ROCK_B);
-      gshell(271, 17.9, CZ - 19, 34, 4.5, 14, ROCK_B);
-      gshell(270, 17.9, CZ + 18.5, 28, 4.5, 9, ROCK_B);
-      gshell(256.5, 17.9, CZ, 3, 4.5, 34, ROCK_B);
-      gshell((258 + X0) / 2, 17.9, CZ, X0 - 258, 4.5, 28, ROCK_B);
-      gshell((X1 + 280) / 2, 17.9, CZ, 280 - X1, 4.5, 28, ROCK_B);
-      gshell(KX, 17.9, (151 + Z0) / 2, X1 - X0, 4.5, Z0 - 151, ROCK_B);
-      gshell(KX, 17.9, (Z1 + 179) / 2, X1 - X0, 4.5, 179 - Z1, ROCK_B);
+      grock(282, 17.9, CZ, 4, 4.5, 40);
+      grock(271, 17.9, CZ - 19, 34, 4.5, 14);
+      grock(270, 17.9, CZ + 18.5, 28, 4.5, 9);
+      grock(256.5, 17.9, CZ, 3, 4.5, 34);
+      grock((258 + X0) / 2, 17.9, CZ, X0 - 258, 4.5, 28);
+      grock((X1 + 280) / 2, 17.9, CZ, 280 - X1, 4.5, 28);
+      grock(KX, 17.9, (151 + Z0) / 2, X1 - X0, 4.5, Z0 - 151);
+      grock(KX, 17.9, (Z1 + 179) / 2, X1 - X0, 4.5, 179 - Z1);
       // comblement ouest : plus de tranchée entre le cratère et le flanc
-      gshell(251, 12.9, CZ, 8, 9.5, 50, ROCK_B);
+      grock(251, 12.9, CZ, 8, 9.5, 50);
       // ÉTAGES 2-3 : bosses rocheuses qui ferment le cratère côté nord-est / sud-ouest
-      gshell(283, 22.4, CZ - 10, 6, 4, 16, ROCK_B);
-      gshell(265, 22.4, CZ + 14, 8, 4, 10, ROCK_B);
-      gshell(273, 22.4, CZ - 17, 30, 3.5, 5, ROCK_B);
-      gshell(273, 22.4, CZ + 17, 26, 3.5, 5, ROCK_B);
-      gshell(282, 26.4, CZ - 10, 5, 3, 7, ROCK_B);
-      gshell(266, 26.4, CZ + 14, 6, 3, 7, ROCK_B);
-      // FACETTES et éboulis : cassent les faces planes, fond du cratère irrégulier
-      for (const [bx, bz, by2, bs] of [[13, -14, 19.4, 5.5], [14, 2, 20.4, 6.0], [12, 16, 18.4, 5.0], [-13, -13, 19.4, 5.0], [-16, 8, 20.4, 5.5], [6, -19, 20.4, 4.5], [-3, 19, 19.4, 4.0], [-17, -4, 19.4, 5.0], [-15, 18, 19.4, 4.6]])
-        gdeco(PRISM_GEO, ROCK_D, KX + bx, by2, CZ + bz, bs, bs, bs * 1.3, (MR() - 0.5) * 0.6, (MR() - 0.5) * 0.4, 0);
-      for (let i = 0; i < 40; i++) {
-        const x = rand(251, 280), z = rand(144, 186);
-        if (x > X0 - 2.2 && x < X1 + 2.2 && z > Z0 - 2.2 && z < Z1 + 2.2) continue; // bord du puits dégagé
-        const sz = rand(0.8, 2.4);
-        gdeco(PRISM_GEO, MR() < 0.5 ? ROCK_C : ROCK_D, x, 22.3, z, sz * 1.3, sz * 0.7, sz, (MR() - 0.5) * 0.3, rand(Math.PI), 0);
-      }
-      // touffes de mousse sur le fond du cratère
-      for (let i = 0; i < 14; i++) {
-        const x = rand(252, 279), z = rand(146, 184);
-        if (x > X0 - 2.5 && x < X1 + 2.5 && z > Z0 - 2.5 && z < Z1 + 2.5) continue;
-        gdeco(BOX, MR() < 0.5 ? 0x5f7a45 : 0x4f6a3c, x, 22.45, z, rand(1.5, 3.5), 0.12, rand(1.5, 3.5), 0, rand(Math.PI), 0);
-      }
+      grock(283, 22.4, CZ - 10, 6, 4, 16);
+      grock(265, 22.4, CZ + 14, 8, 4, 10);
+      grock(273, 22.4, CZ - 17, 30, 3.5, 5);
+      grock(273, 22.4, CZ + 17, 26, 3.5, 5);
+      grock(282, 26.4, CZ - 10, 5, 3, 7);
+      grock(266, 26.4, CZ + 14, 6, 3, 7);
       // MARGELLE DU PUITS : cadre métallique noir, bandes de danger jaunes et
       // feux rouges aux angles — on le repère de loin depuis le ciel
       const RY = 22.4;
@@ -6985,15 +7111,6 @@ function buildSpyPOI(p) {
       mdeco(CYL_GEO, BLK, KX, FY + 0.045, KZ, 6.0, 0.04, 6.0);
       gglow(RED, KX, FY + 0.06, KZ, 1.2, 0.03, 1.2, CYL_GEO);
     }
-    // roches irrégulières plaquées sur les parois
-    for (const [bx, bz, by2, bs] of [[12.5, -5, 9.4, 2.4], [-12.4, 4, 8.4, 2.8], [-5, 12.5, 10.4, 2.2], [12.4, 8, 11.2, 2.2], [-12.6, 12, 6.4, 2.4]])
-      gdeco(BOX, ROCK_C, KX + bx, by2, KZ + bz, bs, bs * 0.85, bs * 1.2, 0.3, 0.5, 0.2);
-    // stalactites (hors du puits) et stalagmites (hors des passages)
-    for (const [sx2, sz2, sl] of [[260, 161.5, 2.4], [276, 161, 2.8], [279, 168.5, 2.2], [261, 170, 2.6], [273, 176, 2.0], [277, 153, 2.2]])
-      gdeco(PRISM_GEO, 0x8b939e, sx2, 13.0 - sl, sz2, 1.1, sl, 1.1, Math.PI, 0, 0);
-    for (const [sx2, sz2, sl] of [[281, 176.6, 1.6], [257.2, 171.6, 1.8]])
-      gdeco(PRISM_GEO, 0x8b939e, sx2, FY, sz2, 1.0, sl, 1.0, 0, 0, 0);
-
     // ---- BASE DE L'OMBRE (coin nord-ouest) : bâtiment métallique noir sur
     // deux niveaux adossé à la paroi — rez-de-chaussée vitré (armurerie,
     // écrans), pont supérieur avec salle de contrôle et bureau de Brutus,
@@ -7124,68 +7241,24 @@ function buildSpyPOI(p) {
     addCaveLight(263, 6.6, 158.5, 0xff4848, 8, 15);     // base de l'Ombre (rouge)
     addCaveLight(276, 1.6, 155.5, 0x3fd8ff, 9, 15);     // lagon
 
-    // ---- FAÇADE CRÂNE : la bouche du crâne EST l'entrée de la Grotte. Le
-    // visage est sculpté dans la face EST de la montagne, FACE À L'OCÉAN
-    // (+X, au-dessus du canyon sec), au-dessus d'un palier SÈC à 3,4 (sol de
-    // la caverne, au-dessus du niveau de la mer). Comme la référence : une
-    // paroi PLEINE gris clair (contraste fort avec la montagne sombre) avec
-    // deux grandes orbites NOIRES asymétriques, un nez triangulaire noir, une
-    // rangée de grosses dents blanches au-dessus de la bouche-entrée, PAS de
-    // mâchoire inférieure : passage libre au sol — on entre à pied sec.
+    // ---- FAÇADE ROCHEUSE (face EST, face à l'océan) : la falaise est percée
+    // d'une grande ARCHE naturelle (z 159,5-170,5, sol sec 3,4) au bout du
+    // canyon. Les blocs ci-dessous ne sont que des colliders : la falaise
+    // visible, l'arche et le tunnel sont sculptés dans la roche organique.
     {
-      const skullStart = grottoGeos.length;
-      const SK = 0xb6bcc4, SKD = 0x7d858f, SKK = 0x0b0e13;
-      const FX = 283.0;   // plan de la façade (face EST de la montagne)
-      const FY = 3.4;    // sol de la bouche (au-dessus de la mer)
-      const FACE = FX + 1.2; // face avant de la paroi (x = 284.2, côté océan)
-      // === STRUCTURE PLEINE : mur supérieur massif au-dessus de la bouche
-      // (y 8.8-20.9, z 154-176) + tempes latérales de part et d'autre de la
-      // bouche (z 149.5-159.5 et 170.5-180.5, y 3.4-15.4). La bouche (z 159.5-
-      // 170.5, y 3.4-8.8) reste un VIDE traversant jusqu'à la caverne.
-      gshell(FX, 8.8, 165, 2.4, 12.1, 22, SK);   // mur plein (frontal+lèvre)
-      gshell(FX, FY, 154.5, 2.4, 12.0, 10, SK);  // tempe gauche (z 149.5-159.5)
-      gshell(FX, FY, 175.5, 2.4, 12.0, 10, SK);  // tempe droite (z 170.5-180.5)
-      // === ORBITES : grandes plaques NOIRES plaquées sur la face avant de la
-      // paroi pleine, avec un rebord gris plus sombre pour l'effet creusé.
-      // GAUCHE : centre z=160, y=14.4 (6.4 de large, 4.6 de haut), inclinée
-      // (bord intérieur plus bas, regard menaçant vers l'océan)
-      gdeco(BOX, SKD, FACE + 0.05, 14.4, 160.0, 0.2, 5.4, 7.2, 0.15);   // rebord gauche
-      gdeco(BOX, SKK, FACE + 0.1, 14.4, 160.0, 0.25, 4.6, 6.4, 0.15);   // orbite noire gauche
-      // DROITE (ASYMÉTRIQUE : plus haute, plus étroite), inclinée en miroir
-      gdeco(BOX, SKD, FACE + 0.05, 15.0, 170.3, 0.2, 5.2, 6.8, -0.15);  // rebord droit
-      gdeco(BOX, SKK, FACE + 0.1, 15.0, 170.3, 0.25, 4.4, 6.0, -0.15); // orbite noire droite
-      // === NEZ : triangle noir pointant vers le bas, plaqué sur la face avant,
-      // entre les orbites et au-dessus de la bouche (y 10.2-13.6). Rotation
-      // Y=+π/2 pour que la FACE TRIANGULAIRE regarde vers +X (l'océan),
-      // puis X=π pour pointer le sommet vers le bas.
-      gdeco(PRISM_GEO, SKK, FACE + 0.15, 11.6, 165, 2.8, 2.6, 0.3, Math.PI, Math.PI / 2, 0);
-      // === DENTS : grosses dents blanches irrégulières suspendues au linteau
-      // (haut y 8.8), pointes vers 6.8-7.7, plaquées sur la face avant
-      const teeth = [[-5.6, 1.8], [-4.1, 1.2], [-2.6, 2.0], [-1.1, 1.4], [0.4, 1.9], [1.9, 1.1], [3.4, 1.6]];
-      for (const [dz, len] of teeth)
-        gdeco(PRISM_GEO, 0xf2efe6, FACE + 0.15, 8.8, 165 + dz, 1.45, len, 0.4, Math.PI, Math.PI / 2, 0);
-      // DÔME DU CRÂNE : arrondi au-dessus du frontal, large et proéminent
-      // (dépasse en avant de la façade = front du crâne) — sommet qui émerge
-      // devant la montagne sombre, côté océan, rejoint le massif NE sans
-      // trou de ciel
-      gdeco(BOX, SK, FX + 1.3, 19.9, 165, 2.2, 2.5, 27, 0, 0, 0);
-      gdeco(BOX, SK, FX + 1.1, 22.0, 165, 1.8, 1.6, 19, 0, 0, 0);
-      gdeco(BOX, SK, FX + 0.8, 23.3, 165, 1.2, 1.2, 13, 0, 0, 0);
-      // éclairage chaud devant la façade pour faire ressortir le visage
-      // (au-dessus du canyon, côté océan)
-      addCaveLight(288, 12.4, 165, 0xffe0b8, 8, 18);
-      // === INTÉRIEUR DE LA BOUCHE : parois latérales sombres dans l'épaisseur
-      // du passage (assombrissent l'entrée sans la boucher)
-      gdeco(BOX, SKK, 282.2, 5.9, 159.2, 1.6, 5, 0.8);            // paroi gauche
-      gdeco(BOX, SKK, 282.2, 5.9, 170.8, 1.6, 5, 0.8);           // paroi droite
-      gdeco(BOX, SKK, 282.2, 8.2, 165, 1.6, 1.2, 11.6);          // plafond sombre
-      // bornes du crâne exposées à la QA (le relief est bien dans la falaise)
-      const sb = new THREE.Box3(), tb = new THREE.Box3();
-      for (let i = skullStart; i < grottoGeos.length; i++) {
-        if (!grottoGeos[i].geo.boundingBox) grottoGeos[i].geo.computeBoundingBox();
-        sb.union(tb.copy(grottoGeos[i].geo.boundingBox).applyMatrix4(grottoGeos[i].m));
-      }
-      grottoSkullBounds = sb;
+      const FX = 283.0, FY = 3.4;
+      grock(FX, 8.8, 165, 2.4, 12.1, 22);   // linteau et falaise au-dessus de l'arche (y 8,8-20,9)
+      grock(FX, FY, 154.5, 2.4, 12.0, 10);  // pied de falaise nord (z 149,5-159,5)
+      grock(FX, FY, 175.5, 2.4, 12.0, 10);  // pied de falaise sud (z 170,5-180,5)
+      // contreforts de la falaise de part et d'autre de l'arche, et éperon au-dessus
+      grock(285.1, FY, 154.6, 2.2, 13.5, 5.6);
+      grock(285.2, FY, 175.6, 2.2, 14.5, 5.8);
+      grock(284.9, 10.6, 165, 1.8, 9.5, 9.5);
+      grock(285.6, FY, 150.6, 1.4, 8.5, 2.6);
+      grock(285.7, FY, 179.4, 1.4, 9.0, 2.6);
+      // lumière chaude rasante sur la falaise, et lueur au fond de l'arche
+      addCaveLight(290, 11, 165, 0xffe0b8, 6, 16);
+      addCaveLight(281, 7.2, 165, 0xffb060, 5, 11);
     }
 
     // ---- TABLIER MÉTALLIQUE le long du mur sud (relié à la passerelle) +
@@ -7232,6 +7305,8 @@ function buildSpyPOI(p) {
     lootSpots.push({ x: 262.5, y: PT + 1.1, z: 157 });
     lootSpots.push({ x: 263, y: 7.95, z: 168 });
 
+    // roche organique (salle, tunnel, puits, cratère), stalactites, rochers
+    buildGrottoRock(G);
     // fusion de toutes les roches de la grotte en un seul maillage
     finishGrotto();
   } else if (p.key === 'rig') {
@@ -7658,6 +7733,7 @@ function startGame() {
   setTimeout(() => showCenter(`${modeName.toUpperCase()} · ${PLAYER_TOTAL} JOUEURS`, 'Personne n\'a d\'arme : fonce vers le butin', 2.6), 3200);
   updateHotbar(); updateHUDStatic(); updateBuildBar(); buildTeamHUD();
   warmupShaders(); playMusic('bus');
+  missions?.start();
   tryLock();
 }
 function aliveTeams() { const s = new Set(); for (const c of chars) if (c.alive && !c.hench) s.add(c.team); return s; }
@@ -7716,7 +7792,8 @@ function endGame(won) {
   document.getElementById('victoryQuit').classList.add('hidden');
   document.getElementById('victory').classList.add('hidden');
   document.getElementById('spectate').style.display = 'none';
-  document.getElementById('endXp').textContent = `+${Math.round(matchXP)} XP gagnés cette partie`;
+  document.getElementById('endXp').textContent = `+${Math.round(matchXP)} XP gagnés cette partie` + (missions && missions.done ? ` · ${missions.done} mission${missions.done > 1 ? 's' : ''} réussie${missions.done > 1 ? 's' : ''}` : '');
+  missions?.stop();
   mouse.l = mouse.r = false; buildMode = false;
   const es = document.getElementById('endscreen');
   es.classList.remove('hidden'); es.classList.toggle('lose', !won); es.classList.toggle('win', won);
@@ -10147,6 +10224,20 @@ function updateImpostors() {
   impIM.count = n; impIM.instanceMatrix.needsUpdate = true; if (impIM.instanceColor) impIM.instanceColor.needsUpdate = true;
 }
 let fpsAcc = 0, fpsN = 0;
+const THREAT_NAMES = ['', 'MENACE II · les adversaires s\'affûtent', 'MENACE III · adversaires aguerris', 'MENACE MAX · seuls les meilleurs restent'];
+function updateThreat(dt) {
+  THR.acc += dt; if (THR.acc < 0.5) return; THR.acc = 0;
+  const alive = chars.reduce((n, c) => n + (c.alive && !c.hench ? 1 : 0), 0);
+  const prog = Math.max(Math.max(0, storm.phase) / (PHASES.length - 1), 1 - alive / (BOT_COUNT + 1));
+  const lvl = Math.min(3, Math.floor(prog * 4));
+  if (lvl <= THR.lvl) return;
+  THR.lvl = lvl;
+  THR.aim = 1 + 0.12 * lvl; THR.react = 1 / (1 + 0.12 * lvl); THR.dmg = 1 + 0.06 * lvl; THR.xp = 1 + 0.25 * lvl;
+  if (player && player.alive && !matchOver) {
+    const e = $('diffTag'); e.textContent = THREAT_NAMES[lvl] + ` · missions ×${THR.xp.toFixed(2).replace(/\.?0+$/, '')}`;
+    e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); sfx('threat', 0.5);
+  }
+}
 function step(dt) {
   if (state === 'menu' || paused || touchBagOpen || window.StormLandscape?.blocked) return;
   gameT += dt;
@@ -10163,6 +10254,8 @@ function step(dt) {
   waterT.value += dt; windT.value += dt; SKY_T.value += dt;
   updateBus(dt);
   updateStorm(dt);
+  updateThreat(dt);
+  missions?.update(dt);
   if (player.mode === 'bus' && bus.active) { player.pos.copy(bus.pos); }
   updatePlayer(dt);
   updateDoors(dt);
@@ -10264,6 +10357,13 @@ play = createPlay({
   surfH: (c, x, z) => c.type === 'slope' ? slopeH(c, x, z) : c.type === 'ramp' ? rampH(c, x, z) : c.type === 'cone' ? coneH(c, x, z) : null,
   topAt: (x, z) => { let y = terrainH(x, z); for (const c of queryCols(x, z, 0.5, [])) if (c.alive && x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ) y = Math.max(y, c.type === 'slope' ? slopeH(c, x, z) : c.maxY); return y; },
   get player() { return player; }, get gameT() { return gameT; }, get state() { return state; },
+});
+missions = createMissions({
+  get player() { return player; }, stats, storm, sfx,
+  addXP, xpK: () => THR.xp,
+  aliveCount: () => chars.reduce((n, c) => n + (c.alive && !c.hench ? 1 : 0), 0),
+  missionFX: () => { if (!player) return; fx.pickup(player.pos, 0xffd23f); fx.ring(player.pos.x, player.pos.y + 0.9, player.pos.z, 3.2, 0xffd23f, 1.6, 0.5); camKick(0.12); },
+  banner: (title, sub) => { const b = $('mBanner'); b.innerHTML = `<b>${title}</b><span>${sub}</span>`; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); },
 });
 cutGrass();
 // LAMPES : chaque lampe du décor était calculée pour chaque pixel de l'image (49 sur l'île, plus de la

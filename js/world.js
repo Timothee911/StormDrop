@@ -61,7 +61,7 @@ export const POIS = [
   { name: 'Le Requin', key: 'shark', spy: true, x: -292, z: -246, r: 24, style: 'shark' },
   { name: 'Le Yacht', key: 'yacht', spy: true, x: 412, z: -82, r: 42, style: 'yacht' },
   // La Grotte est sur la grande île : une caverne SÈCHE cachée sous une
-  // montagne rocheuse, entrée par la bouche du crâne géant face à l'océan.
+  // montagne rocheuse, entrée par la grande arche rocheuse face à l'océan.
   { name: 'La Grotte', key: 'grotto', spy: true, x: 200, z: 165, r: 46, style: 'grotto' },
   { name: 'La Plateforme', key: 'rig', spy: true, x: -356, z: 192, r: 30, style: 'rig' },
   { name: 'Bois-Joli', x: -164, z: -132, r: 34, style: 'wood' },
@@ -79,7 +79,7 @@ for (const p of POIS) p.h = Math.max(2.5, rawH(p.x, p.z));
 // La Grotte : le POI reste un plateau (13,4) côté île mais la caverne est
 // désormais SÈCHE (sol 3,4, au-dessus de la mer) et entièrement CACHÉE sous
 // la montagne rocheuse : plus de rampe à ciel ouvert ni de cheminée — la seule
-// entrée est la bouche du crâne (façade EST face à l'océan), au bout d'un
+// entrée est la arche rocheuse (façade EST face à l'océan), au bout d'un
 // canyon sec qui descend vers la mer.
 POIS.find((p) => p.key === 'grotto').h = 13.4;
 // L'Agence : légèrement surélevée (9) pour que son sous-sol (coffre-fort) reste
@@ -135,7 +135,7 @@ export function terrainH(x, z) {
     const d = Math.hypot(dx, dz);
     if (d < 1.5) h = Math.min(h, GROTTO.lagFloor + (h - GROTTO.lagFloor) * smooth(0, 1.5, d));
   }
-  // Canyon sec de la Grotte : palier plat à floor1 devant la façade du crâne
+  // Canyon sec de la Grotte : palier plat à floor1 devant la falaise percée de l'arche
   // puis pente continue qui descend vers la mer — on entre à pied sec, sans
   // jamais nager (l'eau de mer s'arrête au bas de la pente).
   {
@@ -167,14 +167,14 @@ export function inPOI(x, z, pad = 0) {
 // La Grotte : caverne SÈCHE (sol 3,4, au-dessus du niveau de la mer) entièrement
 // cachée sous une VRAIE MONTAGNE (voir terrainH). Deux entrées, comme la
 // Grotte d'origine : le grand PUITS au fond du cratère sommital (on s'y jette
-// depuis le sommet) et la bouche du crâne géant (façade EST face à l'océan), au
+// depuis le sommet) et la grande arche rocheuse (façade EST face à l'océan), au
 // bout d'un canyon sec qui découpe la montagne en gorge.
 //   bowlH          : hauteur du plateau du POI (13,4), pied de la montagne
 //   holeX/Z, holeHX/HZ, holeY : creusement du terrain SOUS la caverne (empreinte
 //                              cachée sous la voûte rocheuse, jamais visible)
 //   cavernX/Z, cavernR, floor1 : caverne (sol 3,4 AU-DESSUS de la mer,
 //                              voûte ~12,9 : on n'y nage plus jamais)
-//   mouthHalfZ : demi-largeur de la bouche du crâne (passage dans la façade)
+//   mouthHalfZ : demi-largeur de la arche rocheuse (passage dans la façade)
 //   coveX0/X1, coveFlatX1, coveW0/W1, coveBlend, coveSeaFloor : canyon sec —
 //       palier plat à floor1 devant la façade (jusqu'à coveFlatX1) puis pente
 //       continue qui descend vers la mer (sous le niveau de l'eau à coveX1)
@@ -201,21 +201,21 @@ export const AGENCY_BASE = { x0: -20.4, x1: 20.4, z0: -17.0, z1: 17.0, floor: 3.
 export function inAgencyBasement(x, z) {
   return x > AGENCY_BASE.x0 && x < AGENCY_BASE.x1 && z > AGENCY_BASE.z0 && z < AGENCY_BASE.z1;
 }
-// Empreinte souterraine de la Grotte (caverne sous la voûte + bouche du crâne
+// Empreinte souterraine de la Grotte (caverne sous la voûte + arche rocheuse
 // et son palier sec) : le moteur s'en sert pour savoir qu'un point SOUS le
 // terrain est dans la grotte (le sol y est fait de colliders rocheux).
 export function inGrotto(x, z) {
   if (Math.hypot(x - GROTTO.cavernX, z - GROTTO.cavernZ) < GROTTO.cavernR + 2) return true;
-  // bouche du crâne + palier sec devant la façade (côté océan)
+  // arche rocheuse + palier sec devant la façade (côté océan)
   return x > GROTTO.coveX0 - 1 && x < GROTTO.coveFlatX1 && Math.abs(z - GROTTO.cz) < GROTTO.mouthHalfZ + 1.5;
 }
 
 // Plafond caméra de la Grotte : hauteur maximale que la caméra tierce personne
-// peut prendre dans la caverne et la bouche du crâne (juste sous les massifs de
+// peut prendre dans la caverne et la arche rocheuse (juste sous les massifs de
 // plafond), pour qu'elle ne glisse jamais au-dessus de la voûte dans la roche.
 // Retourne null ailleurs (extérieur, canyon à ciel ouvert).
 export function grottoCamCeil(x, z) {
-  // bouche du crâne : le mur frontal (y 8,8) coiffe le passage, la caméra
+  // arche rocheuse : le mur frontal (y 8,8) coiffe le passage, la caméra
   // reste sous le visage (x 281,3-284,7, côté océan)
   if (x > GROTTO.coveX0 + 1.3 && x < GROTTO.coveX0 + 4.7 && Math.abs(z - GROTTO.cz) < GROTTO.mouthHalfZ + 1) return 7.9;
   // puits : ouvert jusqu'au ciel, la caméra suit librement
@@ -231,7 +231,7 @@ export function grottoCamCeil(x, z) {
 export function grottoCamFloor(x, z) {
   // caverne : dalle du sol
   if (Math.hypot(x - GROTTO.cavernX, z - GROTTO.cavernZ) < GROTTO.cavernR + 1) return GROTTO.floor1;
-  // palier de la bouche du crâne (côté océan) : sol plat
+  // palier de la arche rocheuse (côté océan) : sol plat
   if (x > GROTTO.coveX0 - 0.5 && x < GROTTO.coveFlatX1 && Math.abs(z - GROTTO.cz) < GROTTO.mouthHalfZ + 1) return GROTTO.floor1;
   return null;
 }

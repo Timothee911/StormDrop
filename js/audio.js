@@ -153,6 +153,8 @@ export function sfx(name, vol = 1, pan = 0, opts) {
     case 'tick': tone(o, t, 0.05, 'square', 1900, 1900, 0.1); break;
     case 'hiss': noise(o, t, 2.2, 'highpass', 2600, 0.5, 0.15, 0.4); break;
     case 'forge': [0, 0.14, 0.3].forEach((d, i) => { tone(o, t + d, 0.3, 'triangle', 1500 + i * 260, 1300 + i * 260, 0.28); noise(o, t + d, 0.06, 'bandpass', 3000, 1.4, 0.002, 0.6); }); tone(o, t + 0.42, 0.5, 'sine', 780, 1560, 0.25); break;
+    case 'mission': [523, 659, 784, 1046].forEach((f, i) => tone(o, t + i * 0.07, 0.28, 'triangle', f, f, 0.2)); tone(o, t + 0.3, 0.7, 'sine', 1568, 1568, 0.12); noise(o, t + 0.28, 0.4, 'highpass', 5200, 0.6, 0.01, 0.18); break;
+    case 'threat': tone(o, t, 0.55, 'sawtooth', 110, 98, 0.12); tone(o, t + 0.18, 0.7, 'sawtooth', 98, 82, 0.12); noise(o, t, 0.8, 'lowpass', 300, 0.7, 0.2, 0.4); break;
     case 'contract': [392, 523, 784].forEach((f, i) => tone(o, t + i * 0.09, 0.3, 'square', f, f, 0.09)); tone(o, t + 0.27, 0.5, 'triangle', 1046, 1046, 0.18); break;
     case 'zip': noise(o, t, 0.4, 'bandpass', 2100, 3, 0.05, 0.45); tone(o, t, 0.35, 'sawtooth', 240, 330, 0.05); break;
     case 'medal': [659, 880, 1318].forEach((f, i) => tone(o, t + i * 0.06, 0.34, 'triangle', f, f, 0.22)); break;
