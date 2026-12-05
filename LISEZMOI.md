@@ -42,6 +42,14 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 - 30, 50 ou 100 joueurs, modes Solo, Duo, Escouade avec coéquipiers IA.
 - Lobby avec groupe, amis, boutique du jour, passe de combat, défis, casier, paramètres.
 
+## Missions de partie et menace progressive (v14)
+
+- **Missions** : trois objectifs toujours visibles sous la minicarte (éliminations, coffres, dégâts, tempêtes survécues, top N, constructions, récolte, tirs à la tête). Il y a toujours une mission de combat.
+  - Chaque mission monte en **paliers** (I, II, III, IV). Dès qu'un palier est rempli, le suivant, plus exigeant, prend sa place. Quand une chaîne est finie, une nouvelle la remplace.
+  - Chaque réussite donne de l'XP, de plus en plus à chaque palier. Elle déclenche une bannière « MISSION RÉUSSIE », un son dédié, un anneau doré autour du joueur et un petit coup de caméra.
+  - Le nombre de missions réussies s'affiche en fin de partie.
+- **Menace progressive** : au fil des phases de tempête et des éliminations, les adversaires visent mieux, réagissent plus vite et frappent un peu plus fort, sur 4 niveaux. Chaque nouveau niveau est annoncé à l'écran avec un son grave. En échange, les missions rapportent plus : ×1,25, ×1,5 puis ×1,75.
+
 ## La Grotte, une vraie grotte (v13)
 
 - **Roche naturelle** : la caverne n'est plus faite de blocs carrés. Parois, voûte, puits et cratère sont une seule roche irrégulière, sculptée par le jeu au chargement. La roche est lissée, sans facettes ni pixels, avec des strates et des zones humides.

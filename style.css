@@ -837,3 +837,41 @@ body.touch #bars .bar-ico.shield { height: 16px; padding: 2px 4px; }
 body.touch #bars .bar.shield { height: 16px; } body.touch #bars .bar.hp { height: 20px; }
 body.touch #bars .bar.shield span { font-size: 12px; left: 7px; } body.touch #bars .bar.hp span { font-size: 15px; left: 7px; }
 @media (prefers-reduced-motion: reduce) { #bars .bar .fill::before { animation: none; display: none; } }
+
+/* ===== Missions de partie : trois objectifs à paliers sous la minicarte ===== */
+#missions { width: 222px; padding: 7px 9px 8px; border-radius: 10px; background: rgba(12, 18, 40, .62); border: 1px solid var(--c-border); box-shadow: 0 6px 18px rgba(0,0,0,.25); opacity: 0; transform: translateX(14px); transition: opacity .4s, transform .4s cubic-bezier(.2,1.2,.4,1); pointer-events: none; }
+#missions.on { opacity: 1; transform: none; }
+#missions.dim { opacity: .45; }
+#missions .mh { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; font: 800 12px var(--font-body); letter-spacing: .14em; color: var(--c-muted); }
+#missions .mh-s { color: var(--c-accent); letter-spacing: .04em; font-size: 14px; }
+#missions .msn { display: grid; grid-template-columns: 18px 1fr auto auto; align-items: center; column-gap: 5px; padding: 4px 0 3px; border-top: 1px solid rgba(255,255,255,.07); font: 700 14px/1.15 var(--font-body); color: var(--c-text); }
+#missions .msn-ico { color: var(--c-accent); font-size: 13px; text-align: center; }
+#missions .msn-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#missions .msn-lv { font: 800 10px var(--font-body); color: #24104d; background: var(--c-accent); border-radius: 4px; padding: 0 4px; }
+#missions .msn-n { font-variant-numeric: tabular-nums; color: var(--c-muted); min-width: 30px; text-align: right; }
+#missions .msn-bar { grid-column: 2 / 5; display: block; height: 3px; margin-top: 3px; border-radius: 2px; background: rgba(255,255,255,.14); overflow: hidden; }
+#missions .msn-bar u { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffb000, var(--c-accent)); transition: width .35s ease-out; }
+#missions .msn.tick .msn-n { animation: miTick .45s ease-out; }
+#missions .msn.ok { background: linear-gradient(90deg, rgba(255,210,63,.28), rgba(255,210,63,0)); border-radius: 6px; }
+#missions .msn.ok .msn-n { color: #7dff8a; }
+#missions .msn.ok .msn-bar u { background: #7dff8a; }
+#missions .msn.in, #missions .msn.up { animation: miIn .55s cubic-bezier(.2,1.3,.4,1); }
+@keyframes miTick { 0% { color: #fff; transform: scale(1.35); } 100% { transform: none; } }
+@keyframes miIn { 0% { opacity: 0; transform: translateX(16px); } 100% { opacity: 1; transform: none; } }
+#mBanner { position: absolute; left: 50%; top: 21%; transform: translateX(-50%); text-align: center; pointer-events: none; opacity: 0; white-space: nowrap; }
+#mBanner b { display: block; font: italic 400 30px/1 var(--font-display); color: var(--c-accent); letter-spacing: .02em; text-shadow: 0 3px 0 rgba(0,0,0,.45), 0 0 22px rgba(255,190,40,.55); }
+#mBanner span { display: inline-block; margin-top: 5px; padding: 2px 12px; border-radius: 999px; background: rgba(12,18,40,.72); border: 1px solid rgba(255,210,63,.4); font: 700 15px var(--font-body); color: #fff; }
+#mBanner.on { animation: mBan 2.6s cubic-bezier(.2,1.3,.4,1) forwards; }
+@keyframes mBan { 0% { opacity: 0; transform: translateX(-50%) translateY(-10px) scale(.7); } 12% { opacity: 1; transform: translateX(-50%) scale(1.06); } 20% { transform: translateX(-50%) scale(1); } 82% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-8px); } }
+#diffTag { position: absolute; left: 50%; top: 27%; transform: translateX(-50%); pointer-events: none; opacity: 0; font: 800 15px var(--font-body); letter-spacing: .12em; color: #ff8a9c; text-shadow: 0 2px 3px rgba(0,0,0,.7); white-space: nowrap; }
+#diffTag.on { animation: mBan 3s ease forwards; }
+body.touch #missions { width: 172px; padding: 3px 6px 4px; border-radius: 8px; }
+body.touch #missions .mh { display: none; }
+body.touch #missions .msn { font-size: 11px; padding: 2px 0 1px; grid-template-columns: 12px 1fr auto auto; column-gap: 3px; }
+body.touch #missions .msn:first-of-type { border-top: 0; }
+body.touch #missions .msn-ico { font-size: 10px; }
+body.touch #missions .msn-lv { font-size: 8px; padding: 0 3px; }
+body.touch #missions .msn-bar { height: 2px; margin-top: 1px; }
+body.touch #mBanner { top: 14%; } body.touch #mBanner b { font-size: 20px; } body.touch #mBanner span { font-size: 11px; }
+body.touch #diffTag { top: 22%; font-size: 11px; }
+@media (prefers-reduced-motion: reduce) { #mBanner.on, #diffTag.on, #missions .msn.in, #missions .msn.up { animation-timing-function: linear; } }

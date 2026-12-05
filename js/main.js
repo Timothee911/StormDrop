@@ -6,6 +6,7 @@ import { createOutline } from './outline.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createGrass, GRASS_GLSL } from './grass.js';
 import { surfaceNets, sdBox, rockNoise, rockBlob } from './caverock.js';
+import { createMissions } from './missions.js';
 import { M, S, houseMaterial, glassMaterial, prism, tileRows, gableParts, archPoly, awningGeo } from './housemat.js';
 import { createFlora, scatterPlants, TREE_INFO, MEUBLE_SIZE } from './flora.js';
 import { createFX } from './fx.js';
@@ -79,6 +80,10 @@ BOT_COUNT = PLAYER_TOTAL - 1;
 setVolumes(SET.volume, SET.music);
 const IN_FRAME = window.parent !== window;
 const DIFF = { facile: { dmg: 0.5, aim: 0.55, react: 1.6 }, normal: { dmg: 0.72, aim: 0.72, react: 1.35 }, difficile: { dmg: 0.95, aim: 0.9, react: 1.1 } }[LOAD.diff || 'normal'] || { dmg: 0.72, aim: 0.72, react: 1.35 };
+// MENACE PROGRESSIVE : au fil de la partie (phases de tempête, joueurs
+// éliminés), les adversaires visent mieux, réagissent plus vite et frappent un
+// peu plus fort — et les missions rapportent davantage. Niveaux 0 à 3.
+const THR = { lvl: 0, aim: 1, react: 1, dmg: 1, xp: 1, acc: 0 };
 const stats = { chests: 0, builds: 0, damage: 0, harvested: 0, headshots: 0, supply: 0 };
 let matchXP = 0; const xpLog = {}; let xpFinal = false, wonMatch = false;
 function addXP(label, n, quiet) { n = Math.round(n); if (n <= 0) return; matchXP += n; xpLog[label] = (xpLog[label] || 0) + n; if (!quiet) xpPop(label, n); }
@@ -2789,6 +2794,7 @@ function updateParticles(dt) {
 }
 const fx = createFX(scene, camera, { low: LOWQ });
 let play = null; // mécaniques de jeu (play.js), créées quand l'île est prête
+let missions = null; // missions de partie (missions.js)
 const tracers = [];
 const tracerMat = new THREE.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
 for (let i = 0; i < 50; i++) { const m = new THREE.Mesh(BOX, tracerMat.clone()); m.visible = false; scene.add(m); tracers.push({ m, life: 0 }); }
@@ -4100,7 +4106,7 @@ function fire(ch, origin, dir, ads) {
     if (hit.type === 'char') {
       const t = hit.char;
       let dmg = W.dmg * RAR[it.rarity].mult * falloff(W, hit.distance) * (hit.head ? (W.head || 2) : 1);
-      if (!ch.isPlayer) dmg *= t.isPlayer ? BOT_DMG * DIFF.dmg : 0.9;
+      if (!ch.isPlayer) dmg *= t.isPlayer ? BOT_DMG * DIFF.dmg * THR.dmg : 0.9;
       if (t.team !== undefined && t.team === ch.team) continue;
       if (t.shield > 0) shieldHit = true;
       const r = damageChar(t, dmg, ch, hit.head, W.name, true);
@@ -4632,7 +4638,7 @@ function botThink(b, dt) {
         if (d < d1) { c3 = c2; d3 = d2; c2 = c1; d2 = d1; c1 = c; d1 = d; } else if (d < d2) { c3 = c2; d3 = d2; c2 = c; d2 = d; } else if (d < d3) { c3 = c; d3 = d; }
       }
       const best = c1 && canSee(b, c1) ? c1 : c2 && canSee(b, c2) ? c2 : c3 && canSee(b, c3) ? c3 : null;
-      if (best) { b.target = best; b.react = rand(0.8, 1.6) * DIFF.react; }
+      if (best) { b.target = best; b.react = rand(0.8, 1.6) * DIFF.react * THR.react; }
       // ennemi signalé par le joueur : les coéquipiers le prennent pour cible
       if (b.mate && ping.on && ping.kind === 'enemy' && ping.target.alive && ping.target.pos.distanceTo(b.pos) < 90 && b.target !== ping.target) { b.target = ping.target; b.react = rand(0.3, 0.6) * DIFF.react; }
     } else {
@@ -4717,7 +4723,7 @@ function botThink(b, dt) {
     // aim & shoot
     if (b.react <= 0 && W) {
       b.burst -= dt;
-      if (b.burst < -rand(1.2, 2.4) * DIFF.react) b.burst = rand(0.5, 1.1);
+      if (b.burst < -rand(1.2, 2.4) * DIFF.react * THR.react) b.burst = rand(0.5, 1.1);
       if (b.burst > 0 || W.melee) {
         _o.copy(b.pos); _o.y += 1.55;
         _v3.copy(tp); _v3.y += b.target.downed ? rand(0.15, 0.5) : rand(0.9, 1.7);
@@ -4725,7 +4731,7 @@ function botThink(b, dt) {
         // tir prédictif : on mène la cible mobile comme un vrai joueur
         _v3.addScaledVector(b.target.vel, Math.min(0.7, dist / 110));
         _v2.subVectors(_v3, _o).normalize();
-        const err = (0.05 + dist * 0.0009) / (b.skill * DIFF.aim) + (b.target.vel.lengthSq() > 9 ? 0.03 : 0) + (b.target.crouch ? 0.01 : 0);
+        const err = (0.05 + dist * 0.0009) / (b.skill * DIFF.aim * THR.aim) + (b.target.vel.lengthSq() > 9 ? 0.03 : 0) + (b.target.crouch ? 0.01 : 0);
         _v2.x += (MR() - 0.5) * err * 2; _v2.y += (MR() - 0.5) * err * 2; _v2.z += (MR() - 0.5) * err * 2; _v2.normalize();
         if (W.melee) { if (dist < 2.8) fire(b, _o, _v2, false); }
         else if (dist < W.range) fire(b, _o, _v2, false);
@@ -4857,7 +4863,7 @@ function henchThink(h, dt) {
         _v3.copy(tp); _v3.y += h.target.downed ? rand(0.15, 0.5) : rand(0.9, 1.7);
         const dist = _o.distanceTo(_v3);
         _v2.subVectors(_v3, _o).normalize();
-        const err = (0.06 + dist * 0.001) / (h.skill * DIFF.aim) + (h.target.vel.lengthSq() > 9 ? 0.03 : 0);
+        const err = (0.06 + dist * 0.001) / (h.skill * DIFF.aim * THR.aim) + (h.target.vel.lengthSq() > 9 ? 0.03 : 0);
         _v2.x += (MR() - 0.5) * err * 2; _v2.y += (MR() - 0.5) * err * 2; _v2.z += (MR() - 0.5) * err * 2; _v2.normalize();
         if (W.melee) { if (dist < 2.8) fire(h, _o, _v2, false); }
         else if (dist < W.range) fire(h, _o, _v2, false);
@@ -7727,6 +7733,7 @@ function startGame() {
   setTimeout(() => showCenter(`${modeName.toUpperCase()} · ${PLAYER_TOTAL} JOUEURS`, 'Personne n\'a d\'arme : fonce vers le butin', 2.6), 3200);
   updateHotbar(); updateHUDStatic(); updateBuildBar(); buildTeamHUD();
   warmupShaders(); playMusic('bus');
+  missions?.start();
   tryLock();
 }
 function aliveTeams() { const s = new Set(); for (const c of chars) if (c.alive && !c.hench) s.add(c.team); return s; }
@@ -7785,7 +7792,8 @@ function endGame(won) {
   document.getElementById('victoryQuit').classList.add('hidden');
   document.getElementById('victory').classList.add('hidden');
   document.getElementById('spectate').style.display = 'none';
-  document.getElementById('endXp').textContent = `+${Math.round(matchXP)} XP gagnés cette partie`;
+  document.getElementById('endXp').textContent = `+${Math.round(matchXP)} XP gagnés cette partie` + (missions && missions.done ? ` · ${missions.done} mission${missions.done > 1 ? 's' : ''} réussie${missions.done > 1 ? 's' : ''}` : '');
+  missions?.stop();
   mouse.l = mouse.r = false; buildMode = false;
   const es = document.getElementById('endscreen');
   es.classList.remove('hidden'); es.classList.toggle('lose', !won); es.classList.toggle('win', won);
@@ -10216,6 +10224,20 @@ function updateImpostors() {
   impIM.count = n; impIM.instanceMatrix.needsUpdate = true; if (impIM.instanceColor) impIM.instanceColor.needsUpdate = true;
 }
 let fpsAcc = 0, fpsN = 0;
+const THREAT_NAMES = ['', 'MENACE II · les adversaires s\'affûtent', 'MENACE III · adversaires aguerris', 'MENACE MAX · seuls les meilleurs restent'];
+function updateThreat(dt) {
+  THR.acc += dt; if (THR.acc < 0.5) return; THR.acc = 0;
+  const alive = chars.reduce((n, c) => n + (c.alive && !c.hench ? 1 : 0), 0);
+  const prog = Math.max(Math.max(0, storm.phase) / (PHASES.length - 1), 1 - alive / (BOT_COUNT + 1));
+  const lvl = Math.min(3, Math.floor(prog * 4));
+  if (lvl <= THR.lvl) return;
+  THR.lvl = lvl;
+  THR.aim = 1 + 0.12 * lvl; THR.react = 1 / (1 + 0.12 * lvl); THR.dmg = 1 + 0.06 * lvl; THR.xp = 1 + 0.25 * lvl;
+  if (player && player.alive && !matchOver) {
+    const e = $('diffTag'); e.textContent = THREAT_NAMES[lvl] + ` · missions ×${THR.xp.toFixed(2).replace(/\.?0+$/, '')}`;
+    e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); sfx('threat', 0.5);
+  }
+}
 function step(dt) {
   if (state === 'menu' || paused || touchBagOpen || window.StormLandscape?.blocked) return;
   gameT += dt;
@@ -10232,6 +10254,8 @@ function step(dt) {
   waterT.value += dt; windT.value += dt; SKY_T.value += dt;
   updateBus(dt);
   updateStorm(dt);
+  updateThreat(dt);
+  missions?.update(dt);
   if (player.mode === 'bus' && bus.active) { player.pos.copy(bus.pos); }
   updatePlayer(dt);
   updateDoors(dt);
@@ -10333,6 +10357,13 @@ play = createPlay({
   surfH: (c, x, z) => c.type === 'slope' ? slopeH(c, x, z) : c.type === 'ramp' ? rampH(c, x, z) : c.type === 'cone' ? coneH(c, x, z) : null,
   topAt: (x, z) => { let y = terrainH(x, z); for (const c of queryCols(x, z, 0.5, [])) if (c.alive && x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ) y = Math.max(y, c.type === 'slope' ? slopeH(c, x, z) : c.maxY); return y; },
   get player() { return player; }, get gameT() { return gameT; }, get state() { return state; },
+});
+missions = createMissions({
+  get player() { return player; }, stats, storm, sfx,
+  addXP, xpK: () => THR.xp,
+  aliveCount: () => chars.reduce((n, c) => n + (c.alive && !c.hench ? 1 : 0), 0),
+  missionFX: () => { if (!player) return; fx.pickup(player.pos, 0xffd23f); fx.ring(player.pos.x, player.pos.y + 0.9, player.pos.z, 3.2, 0xffd23f, 1.6, 0.5); camKick(0.12); },
+  banner: (title, sub) => { const b = $('mBanner'); b.innerHTML = `<b>${title}</b><span>${sub}</span>`; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); },
 });
 cutGrass();
 // LAMPES : chaque lampe du décor était calculée pour chaque pixel de l'image (49 sur l'île, plus de la
