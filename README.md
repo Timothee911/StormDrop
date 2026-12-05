@@ -126,6 +126,13 @@ Refaite pour se rapprocher de la Grotte du Chapitre 2 Saison 2 :
   - passage nage, pataugeage, terre ferme ;
   - flocons et empreintes dans la neige.
 
+## Pioches redessinées : 18 modèles refaits de zéro
+
+- **Nouvelles silhouettes** : chaque pioche a été entièrement remodelée avec des profils tournés, des formes extrudées et biseautées, des tubes courbes et des poignées gainées. On y trouve un fer en arche pour la pioche de base, une hache à double biseau, une épée à tranchants néon, un katana au fil rose lumineux, un marteau cerclé de laiton, une faux, un trident, une ancre, une guitare, une raquette, une pelle à poignée en D, une spatule, une clé, un flambeau, une canne en sucre, une banane, un os et une pioche de glace.
+- **Lisibles de dos** : la tête de chaque outil est tournée vers la caméra, pour qu'on reconnaisse la pioche d'un joueur en le suivant.
+- **Métaux éclairés** : la métallicité est plafonnée, pour que l'acier ne paraisse pas noir faute de reflets d'environnement.
+- **Léger pour 50 joueurs** : les pièces de chaque modèle sont fusionnées par matériau et mises en cache. Une pioche se dessine en quelques appels, même quand toute la partie en porte une.
+
 ## L'Agence vivante : un trajet par garde, des pièces meublées
 
 - **Un trajet par garde** : Midas fait la ronde du hall, et ses six Ombres ont chacune leur zone : l'armurerie, la salle des serveurs, le 1er étage (bureau de Midas et bureaux des agents), le 2e, le 3e et le toit. Chacune part d'un point différent de son circuit et marche à sa propre allure.
