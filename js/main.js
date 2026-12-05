@@ -4758,6 +4758,7 @@ function botThink(b, dt) {
     b.lastP.copy(b.pos); b.stuckT = 0;
   }
   if (b.inWater) speed *= 0.55; else if (b.wadeD) speed *= 1 - 0.42 * b.wadeD / SWIM_DEPTH;
+  keepApart(b, wish, 2.2);
   // évitement des murs : appliqué après toutes les décisions de mouvement
   // (poursuite, strafe, waypoint) pour que le bot longe les obstacles
   if (wish.lengthSq() > 0.01) steerWalls(b, wish);
@@ -4766,6 +4767,25 @@ function botThink(b, dt) {
   const acc = b.flyT > 0 ? 0.5 : b.grounded ? 12 : 3;
   b.vel.x = lerp(b.vel.x, wish.x * speed, Math.min(1, acc * dt));
   b.vel.z = lerp(b.vel.z, wish.z * speed, Math.min(1, acc * dt));
+}
+// ESPACE PERSONNEL : un PNJ ne se colle pas à un autre. Les voisins à moins de
+// r mètres (même niveau) le repoussent doucement ; immobile, il se décale juste
+// assez pour libérer la place. Coéquipiers et Ombres d'un même POI compris.
+function keepApart(ch, wish, r) {
+  let px = 0, pz = 0;
+  for (const o of chars) {
+    if (o === ch || !o.alive || o.mode !== 'ground' || o.isPlayer) continue;
+    const dx = ch.pos.x - o.pos.x; if (dx > r || dx < -r) continue;
+    const dz = ch.pos.z - o.pos.z; if (dz > r || dz < -r) continue;
+    if (Math.abs(ch.pos.y - o.pos.y) > 1.6) continue;
+    const d = Math.hypot(dx, dz); if (d >= r) continue;
+    const k = (1 - d / r) * (1 - d / r) * 2.2;
+    if (d < 1e-3) { const a = (ch.patrolId || ch.name || '').length + o.pos.x; px += Math.cos(a) * k; pz += Math.sin(a) * k; }
+    else { px += dx / d * k; pz += dz / d * k; }
+  }
+  if (!px && !pz) return;
+  wish.x += px; wish.z += pz;
+  const l = Math.hypot(wish.x, wish.z); if (l > 1) { wish.x /= l; wish.z /= l; }
 }
 function lerpAngle(a, b, t) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
 // =====================================================================
@@ -4777,11 +4797,35 @@ function lerpAngle(a, b, t) { let d = b - a; while (d > Math.PI) d -= Math.PI * 
 // à la main sur la surface réelle (hall de l'Agence en évitant bassin et
 // escalier, pont du Yacht, plateforme de La Plateforme, caverne de la Grotte,
 // tour du manoir du Requin). Les PNJ y spawnent aussi : jamais dans un mur.
+// L'AGENCE : chaque PNJ a SON trajet, dans SA zone (plan non agrandi, x AGENCY_K) :
+// Midas fait la ronde du hall, une Ombre garde l'armurerie, une la salle des
+// serveurs, une le 1er étage (bureau de Midas + bureaux des agents), une le 2e,
+// une le 3e et une le toit. Points tracés dans les allées libres (mobilier,
+// colonnes, trous d'escalier et d'atrium évités). pause : arrêt pour inspecter
+// la pièce ; pingpong : aller-retour (les circuits qui ne bouclent pas).
+const AGENCY_ROUTES = [
+  { y: 9.05, pts: [[0, 7.55, 2.5], [7.4, 7.55], [7.2, -1], [7.4, -7.6, 1.8], [0, -7.8], [-6.6, -7.4], [-6.6, 5.4, 1.5], [-4.5, 7.4]] },
+  { y: 9.05, pingpong: true, pts: [[-10.4, 7.6, 1.5], [-15, 7.6], [-15, -4.8], [-18.6, -3.8, 2.5], [-18.6, 4, 2]] },
+  { y: 9.05, pts: [[14.2, 7.6], [17.1, 7.6, 1.5], [17.1, 0, 1.2], [17.1, -7.6], [14.2, -7.6, 2.2], [14.2, 0]] },
+  { y: 13.45, pingpong: true, pts: [[6.2, 3.4, 2], [6.2, -8.7], [-4.2, -8.7, 1.5], [-10.6, -7.6], [-17.6, -7.6, 1.5], [-17.6, 7.6, 2], [-10.6, 7.6]] },
+  { y: 17.85, pingpong: true, pts: [[-10.4, -7.6, 2], [-3.5, -8.6], [7.6, -8.6, 1.2], [7.6, 4.2, 2.2]] },
+  { y: 22.25, pingpong: true, pts: [[-6.3, 4.6, 2], [-6.3, -7.7], [6.3, -7.7, 1.4], [6.3, 3.8, 2]] },
+  { y: 26.65, pingpong: true, pts: [[5, 8.7, 2.5], [10.5, 8.7], [10.5, -8.8, 1.5], [-6.3, -8.8], [-6.3, 8.7, 2.5]] },
+];
+function agencyRoute(p, i) {
+  const R = AGENCY_ROUTES[i % AGENCY_ROUTES.length];
+  const pts = R.pts.map(([dx, dz, pause]) => ({ x: p.x + dx * AGENCY_K, z: p.z + dz * AGENCY_K, pause: pause || 0 }));
+  if (R.pingpong) for (let k = pts.length - 2; k > 0; k--) pts.push({ ...pts[k] });
+  pts.y = R.y;
+  return pts;
+}
 function spyPatrol(p, staffIndex = 0) {
+  if (p.key === 'agency') return agencyRoute(p, staffIndex);
   const rel = {
-    agency: [[0, 7.5], [8, 7.5], [10, 0], [8, -7], [0, -7.5], [-6, -7], [-10, 5], [-6, 7.5]].map(([dx, dz]) => [dx * AGENCY_K, dz * AGENCY_K]), // plan agrandi
     yacht: [[-18, 0], [-12, 0], [-3, 0], [4, 0], [11, 0], [23, 2], [23, -6.2], [11, -6.2], [-6, -6.1], [-18, -5.5]],
-    rig: [[-6, 4], [0, 4.6], [6, 4], [6, -4], [0, -4.6], [-6, -4]],
+    // La Plateforme : tour du pont AUTOUR de la salle de contrôle fermée (x ±3,6, z -8,6..-1,4) —
+    // l'ancien point (0, -4,6) était à l'intérieur : injoignable, les PNJ s'y entassaient
+    rig: [[-6, 4], [0, 4.6], [6, 4], [5.2, -3.5], [5.2, -9.5], [0, -9.5], [-4.4, -9.5], [-4.4, -3.5], [-6.2, -0.5]],
     grotto: [[-7, 5], [1, 6.5], [8, -1], [1, -2.5], [-6, -2.5]], // évite le lagon, la base et le coffre-fort
     // Le Requin : ronde au sol — plage devant la gueule, hélipad à l'est,
     // passage étroit entre l'escalier et le coffre-fort (points alignés pour
@@ -4792,7 +4836,7 @@ function spyPatrol(p, staffIndex = 0) {
   if (!rel) return null;
   const cx = p.key === 'grotto' ? GROTTO.cavernX : p.x;
   const cz = p.key === 'grotto' ? GROTTO.cavernZ : p.z;
-  const network = rel.map(([dx, dz]) => ({ x: cx + dx, z: cz + dz }));
+  const network = rel.map(([dx, dz], k) => ({ x: cx + dx, z: cz + dz, pause: 0 }));
   if (staffIndex === 0) return network;
   // Chaque Ombre garde un secteur distinct, pas le même tour décalé.
   // L'aller-retour suit les arêtes praticables ; aucune diagonale dans un mur.
@@ -4800,8 +4844,8 @@ function spyPatrol(p, staffIndex = 0) {
   const start = Math.floor((staffIndex - 1) * network.length / count);
   const span = Math.min(network.length - 1, Math.max(2, Math.ceil(network.length / count)));
   const sector = [];
-  for (let i = 0; i <= span; i++) sector.push({ ...network[(start + i) % network.length] });
-  for (let i = span - 1; i > 0; i--) sector.push({ ...network[(start + i) % network.length] });
+  for (let i = 0; i <= span; i++) sector.push({ ...network[(start + i) % network.length], pause: i === Math.floor(span / 2) ? 2.2 : 0 }); // pause au milieu de SON secteur (les bouts sont partagés)
+  for (let i = span - 1; i > 0; i--) sector.push({ ...network[(start + i) % network.length], pause: 0 });
   return sector;
 }
 function alertHenchmen(poi, attacker) {
@@ -4831,18 +4875,45 @@ function henchThink(h, dt) {
     }
     // Patrouille personnelle : boss et Ombres reprennent leur propre circuit ;
     // l'index n'avance qu'en patrouille, le circuit reprend après un combat
-    if (!h.target && (!h.wp || Math.hypot(h.wp.x - h.pos.x, h.wp.z - h.pos.z) < 1.1)) {
+    if (!h.target && !(h.idleT > 0) && (!h.wp || Math.hypot(h.wp.x - h.pos.x, h.wp.z - h.pos.z) < 1.1)) {
       if (h.route && h.route.length) {
-        h.routeIdx = (h.routeIdx + 1) % h.route.length;
-        h.wp = { x: h.route[h.routeIdx].x, z: h.route[h.routeIdx].z };
+        // point d'inspection atteint : l'Ombre s'arrête et balaie la pièce du regard
+        const here = h.wp && h.route[h.routeIdx];
+        if (here && here.pause && !h.paused) { h.paused = true; h.idleT = here.pause * rand(0.8, 1.3); h.idleYaw = h.yaw; }
+        else {
+          h.paused = false;
+          h.routeIdx = (h.routeIdx + 1) % h.route.length;
+          h.wp = { x: h.route[h.routeIdx].x, z: h.route[h.routeIdx].z };
+          h.wpBest = undefined; h.wpSkip = 0;
+        }
       } else if (h.wpBox) h.wp = { x: h.wpBox.x + rand(-h.wpBox.hx, h.wpBox.hx), z: h.wpBox.z + rand(-h.wpBox.hz, h.wpBox.hz) };
       else { const p = h.henchPoi; h.wp = { x: p.x + rand(-p.r * 0.8, p.r * 0.8), z: p.z + rand(-p.r * 0.8, p.r * 0.8) }; }
     }
     if (!h.target && h.heals > 0 && h.shield < 50 && h.mode === 'ground') { h.heals--; h.shield = Math.min(100, h.shield + 50); }
+    // ANTI-BLOCAGE de patrouille : s'il ne se rapproche plus de son point
+    // (angle de mur, passage encombré), il saute puis vise le point suivant
+    if (!h.target && h.wp && !(h.idleT > 0) && !(h.yieldT > 0)) {
+      const dw = Math.hypot(h.wp.x - h.pos.x, h.wp.z - h.pos.z);
+      if (h.wpBest === undefined || dw < h.wpBest - 0.4) { h.wpBest = dw; h.wpT = 0; }
+      else if ((h.wpT = (h.wpT || 0) + 0.45) > 2.6) {
+        h.wpT = 0; h.wpBest = undefined;
+        if (h.grounded) h.vel.y = JUMP_V * 0.8;
+        if (h.route && h.route.length && (h.wpSkip = (h.wpSkip || 0) + 1) >= 2) {
+          h.wpSkip = 0; h.paused = false;
+          h.routeIdx = (h.routeIdx + 1) % h.route.length;
+          h.wp = { x: h.route[h.routeIdx].x, z: h.route[h.routeIdx].z };
+        }
+      }
+    } else { h.wpBest = undefined; h.wpT = 0; }
   }
   if (h.alert > 0) h.alert -= dt;
   const wish = _bw.set(0, 0, 0);
   let speed = RUN * (h.target ? 0.9 : (h.patrolSpeed || 0.7));
+  if (h.target) h.idleT = 0;
+  if (h.idleT > 0) { // pause d'inspection : regard qui balaie lentement à gauche puis à droite
+    h.idleT -= dt;
+    h.yaw = lerpAngle(h.yaw, (h.idleYaw || 0) + Math.sin(h.idleT * 1.4) * 0.9, Math.min(1, dt * 2.5));
+  }
   if (h.target && h.target.alive && h.seeing !== false) {
     const tp = h.target.pos;
     const dx = tp.x - h.pos.x, dz = tp.z - h.pos.z, d = Math.hypot(dx, dz);
@@ -4870,11 +4941,32 @@ function henchThink(h, dt) {
       }
     }
     if (h.reloading <= 0 && h.item && h.item.kind === 'weapon' && h.item.mag === 0) startReload(h);
-  } else if (h.wp) {
+  } else if (h.wp && !(h.idleT > 0)) {
     const dx = h.wp.x - h.pos.x, dz = h.wp.z - h.pos.z, d = Math.hypot(dx, dz);
     if (d > 0.5) { wish.set(dx / d, 0, dz / d); h.yaw = lerpAngle(h.yaw, Math.atan2(-dx, -dz), Math.min(1, dt * 5)); }
+    if (d < 2.5) speed *= 0.55 + 0.45 * d / 2.5; // ralentit en arrivant au point (plus d'arrêt sec)
   }
   if (h.inWater) speed *= 0.55; else if (h.wadeD) speed *= 1 - 0.42 * h.wadeD / SWIM_DEPTH;
+  // PRIORITÉ DE PASSAGE : en patrouille, l'Ombre qui croise un collègue de face
+  // (boss prioritaire) s'arrête et le laisse passer, au lieu de le percuter.
+  if (!h.target && wish.lengthSq() > 0.01) {
+    h.yieldCd = (h.yieldCd || 0) - dt;
+    let wait = false;
+    if (h.yieldCd <= 0) for (const o of chars) {
+      if (o === h || !o.alive || !o.hench || o.henchPoi !== h.henchPoi || o.mode !== 'ground') continue;
+      const dx = o.pos.x - h.pos.x, dz = o.pos.z - h.pos.z, d = Math.hypot(dx, dz);
+      if (d > 2.8 || d < 1e-3 || Math.abs(o.pos.y - h.pos.y) > 1.6) continue;
+      if ((dx * wish.x + dz * wish.z) / d < 0.55) continue; // pas devant
+      const prio = (c) => (c.boss ? 1e6 : 0) + (c.patrolId || '').length * 100 + (c.patrolId || '').charCodeAt((c.patrolId || '').length - 1);
+      if (prio(o) > prio(h)) { wait = true; break; }
+    }
+    if (wait) {
+      h.yieldT = (h.yieldT || 0) + dt;
+      if (h.yieldT > 1.8) { h.yieldT = 0; h.yieldCd = 2.5; } // attend assez : il contourne
+      else wish.set(0, 0, 0);
+    } else h.yieldT = 0;
+  }
+  keepApart(h, wish, h.target ? 2.2 : 2.6);
   // évitement des murs (comme les autres bots) : l'ombre longe les obstacles
   if (wish.lengthSq() > 0.01) steerWalls(h, wish);
   const acc = h.grounded ? 12 : 3;
@@ -5184,7 +5276,7 @@ function updatePadsVents(dt) {
 // =====================================================================
 const vaults = [], booths = [];
 const SPY_STAFF = {
-  agency: { boss: 'Midas', skin: 'midas', weapon: 'drum', hp: 550, shield: 350, hench: 4 },
+  agency: { boss: 'Midas', skin: 'midas', weapon: 'drum', hp: 550, shield: 350, hench: 6 },
   shark: { boss: 'Skye', skin: 'skye', weapon: 'scar', hp: 450, shield: 300, hench: 3 },
   yacht: { boss: 'Meowscles', skin: 'meowscles', weapon: 'heavyar', hp: 500, shield: 300, hench: 3 },
   grotto: { boss: 'Brutus', skin: 'brutus', weapon: 'minigun', hp: 600, shield: 350, hench: 4 },
@@ -6066,6 +6158,207 @@ function buildSpyPOI(p) {
       const wingL = new THREE.PointLight(0xffe0b8, 5, 14 * K); wingL.position.set(X(wx), 15.8, BZ); scene.add(wingL);
     }
 
+    // ---- AMÉNAGEMENT DÉTAILLÉ DES PIÈCES (tout en décor fusionné ; seuls les
+    // meubles massifs ont une collision, posés hors des circuits des gardes)
+    {
+      const L0 = LV[0], L1 = LV[1], L2 = LV[2], L3 = LV[3];
+      const hb = (hex, x, y, z, w, h, d) => hdeco(BOX, hex, BX + x, y + h / 2, BZ + z, w, h, d);
+      const solid = (x, y, z, w, d, h) => propBox(BX + x, y, BZ + z, w / 2, d / 2, h);
+      const WOOD = S(M.WOOD, 0x5a3a22), WOODL = S(M.WOOD, 0x9a6b44), CLOTH = (c) => S(M.CLOTH, c), METAL = S(M.IRON, 0x8d96a1);
+      // éléments lumineux (écrans, lampes, voyants) : un seul maillage non éclairé
+      const glowG = [];
+      const glow = (hex, x, y, z, w, h, d) => {
+        const g = BOX.clone(); g.scale(w * K, h, d * K); g.translate(X(BX + x), y, Z(BZ + z));
+        const c = hcol(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+        g.setAttribute('color', new THREE.BufferAttribute(a, 3)); glowG.push(g);
+      };
+      // pseudo-hasard stable (mêmes couleurs de livres à chaque partie)
+      let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      const BOOK = [0x8a2f2a, 0x2f4f7a, 0x3f6b3a, 0xc9a24a, 0x6b4a7a, 0xe6dccb, 0x2b2b30, 0xb8664a];
+      const bookcase = (x, y, z, w, ry = 0) => { // bibliothèque contre un mur nord/sud (ry = 0 : face au sud)
+        const s = ry ? -1 : 1;
+        hb(WOOD, x, y, z, w, 2.6, 0.45);
+        for (let k = 0; k < 4; k++) {
+          const sy = y + 0.12 + k * 0.62;
+          hb(WOODL, x, sy, z + s * 0.02, w - 0.1, 0.05, 0.4);
+          let bx = x - w / 2 + 0.12;
+          while (bx < x + w / 2 - 0.15) {
+            const bw = 0.06 + rnd() * 0.07, bh = 0.32 + rnd() * 0.18;
+            if (rnd() > 0.08) hb(BOOK[(rnd() * BOOK.length) | 0], bx + bw / 2, sy + 0.05, z + s * 0.05, bw, bh, 0.3);
+            bx += bw + 0.012;
+          }
+        }
+        hb(WOOD, x, y + 2.6, z, w + 0.1, 0.08, 0.5);
+      };
+      const plantPot = (x, y, z, big = 1) => {
+        hdeco(CYL_GEO, S(M.STONE, 0xe6e8eb), BX + x, y + 0.35 * big, BZ + z, 0.7 * big, 0.7 * big, 0.7 * big);
+        hdeco(CYL_GEO, 0x3a2a1c, BX + x, y + 0.71 * big, BZ + z, 0.6 * big, 0.03, 0.6 * big);
+        for (let k = 0; k < 5; k++) {
+          const a = k * 1.26, r = 0.18 * big;
+          hdeco(SPH_GEO, S(M.LEAF, k % 2 ? 0x3f7a3a : 0x4f8f45), BX + x + Math.cos(a) * r, y + (0.95 + (k % 3) * 0.22) * big, BZ + z + Math.sin(a) * r, 0.55 * big, 0.6 * big, 0.55 * big);
+        }
+        solid(x, y, z, 0.7 * big, 0.7 * big, 1.2 * big);
+      };
+      const chair = (x, y, z, face, hex = CLOTH(0x3a4a5e)) => { // chaise de bureau : face = direction regardée (0 N, 1 E, 2 S, 3 O)
+        const dx = [0, 1, 0, -1][face], dz = [-1, 0, 1, 0][face];
+        hb(hex, x, y + 0.42, z, 0.5, 0.08, 0.5);
+        hb(hex, x - dx * 0.24, y + 0.5, z - dz * 0.24, dz ? 0.5 : 0.07, 0.55, dx ? 0.5 : 0.07);
+        hb(0x2b2f36, x, y + 0.05, z, 0.06, 0.37, 0.06);
+        hb(0x2b2f36, x, y, z, 0.5, 0.05, 0.08); hb(0x2b2f36, x, y, z, 0.08, 0.05, 0.5);
+      };
+      const frame = (x, y, z, w, h, axis, hex) => { // tableau au mur (axis 'z' : mur nord/sud)
+        const d = 0.05;
+        hb(S(M.TRIM, 0xc9a24a), x, y, z, axis === 'z' ? w + 0.14 : d, h + 0.14, axis === 'z' ? d : w + 0.14);
+        hb(hex, x + (axis === 'x' ? Math.sign(-x) * 0.03 : 0), y + 0.07, z + (axis === 'z' ? Math.sign(-z) * 0.03 : 0), axis === 'z' ? w : d, h, axis === 'z' ? d : w);
+      };
+
+      // dallage de marbre : joints fins sur chaque dalle (jamais au-dessus d'un trou)
+      const joints = (y, rects) => {
+        for (const [x0, x1, z0, z1] of rects) {
+          for (let x = Math.ceil(x0 / 2.5) * 2.5; x < x1 - 0.2; x += 2.5) if (x > x0 + 0.2) hb(0xc3c8cf, x, y, (z0 + z1) / 2, 0.035, 0.012, z1 - z0);
+          for (let z = Math.ceil(z0 / 2.5) * 2.5; z < z1 - 0.2; z += 2.5) if (z > z0 + 0.2) hb(0xc3c8cf, (x0 + x1) / 2, y, z, x1 - x0, 0.012, 0.035);
+        }
+      };
+      const ringRects = (side) => {
+        const m = side === 'E' ? 1 : -1, R = [[-12.75, -4.5, -9.75, 9.75], [4.5, 8, -9.75, 9.75], [8, 12.75, -9.75, -5.5], [8, 12.75, 5.5, 9.75], [-4.5, 4.5, -9.75, -4], [-4.5, 4.5, 4, 9.75]];
+        return R.map(([a, b, c, d]) => m > 0 ? [a, b, c, d] : [-b, -a, c, d]);
+      };
+      joints(L0 + 0.004, [[-8.45, 12.75, -9.5, 9.5], [-12.5, -8.45, 1.1, 9.5]]);
+      joints(L1 + 0.004, ringRects('E')); joints(L2 + 0.004, ringRects('O')); joints(L3 + 0.004, ringRects('E'));
+      // plafonniers : dalles lumineuses sous chaque plancher (hors atrium et trémies)
+      for (let f = 0; f < 4; f++) {
+        const m = (f + 1) % 2 ? 1 : -1, y = LV[f + 1] - 0.47;
+        for (const [x, z] of [[-8.5, -7], [-8.5, 0], [-8.5, 7], [6.2, -7], [6.2, 7], [0, -7], [0, 7], [10.4, -7.6], [10.4, 7.6]]) {
+          hb(0xd6dbe2, m * x, y - 0.02, z, 2.2, 0.03, 0.8);
+          glow(0xf4f8ff, m * x, y - 0.04, z, 2.0, 0.02, 0.6);
+        }
+      }
+      // escaliers : nez de marche dorés et contremarches plus sombres
+      for (const [cx, sgn, f] of [[10.5, -1, 0], [-10.5, 1, 1], [10.5, -1, 2], [-10.5, 1, 3]]) {
+        for (let i = 0; i < 11; i++) {
+          const zc = sgn * (4.075 - 0.85 * i), top = LV[f] + 0.4 * (i + 1), front = zc + sgn * 0.425;
+          hb(GOLD, cx, top - 0.005, front - sgn * 0.04, 3.9, 0.02, 0.07);
+          hb(0xaab2bc, cx, top - 0.4, front + sgn * 0.004, 3.85, 0.38, 0.01);
+        }
+      }
+
+      // == HALL (RDC) ==
+      // salon d'attente à l'ouest : canapé bleu, fauteuils, table basse, lampadaire, tapis
+      hb(CLOTH(0x22335c), -10.6, L0, 3.8, 3.9, 0.02, 4.3);
+      hb(CLOTH(0xc9a24a), -10.6, L0 + 0.005, 3.8, 3.6, 0.02, 0.06);
+      hb(CLOTH(0x2c4a7a), -11.95, L0, 3.8, 0.9, 0.45, 3.0); hb(CLOTH(0x2c4a7a), -12.3, L0 + 0.45, 3.8, 0.3, 0.55, 3.0);
+      for (const z of [2.2, 5.4]) hb(CLOTH(0x23406b), -11.95, L0, z, 0.95, 0.65, 0.22);
+      for (const z of [3.05, 4.55]) hb(CLOTH(0x3b5b8f), -11.85, L0 + 0.45, z, 0.6, 0.12, 1.35);
+      solid(-11.95, L0, 3.8, 1.0, 3.3, 0.95);
+      hb(WOOD, -10.25, L0, 3.8, 0.95, 0.38, 1.6); hb(S(M.STONE, 0xf0efe9), -10.25, L0 + 0.38, 3.8, 1.0, 0.05, 1.65);
+      hb(GOLD, -10.25, L0 + 0.43, 3.4, 0.3, 0.12, 0.2); hb(0xe6dccb, -10.3, L0 + 0.43, 4.2, 0.45, 0.03, 0.32);
+      solid(-10.25, L0, 3.8, 1.0, 1.65, 0.45);
+      for (const z of [2.4, 5.2]) {
+        hb(CLOTH(0x8a2f2a), -8.95, L0, z, 0.85, 0.45, 0.85); hb(CLOTH(0x8a2f2a), -8.6, L0 + 0.45, z, 0.18, 0.5, 0.85);
+        for (const s of [-1, 1]) hb(CLOTH(0x7a2622), -8.95, L0 + 0.45, z + s * 0.36, 0.7, 0.2, 0.13);
+        solid(-8.95, L0, z, 0.85, 0.85, 0.95);
+      }
+      hb(0x2b2f36, -12.1, L0, 1.55, 0.35, 0.04, 0.35); hb(0x9aa0a8, -12.1, L0, 1.55, 0.05, 1.7, 0.05);
+      hb(S(M.CLOTH, 0xf2ead6), -12.1, L0 + 1.6, 1.55, 0.45, 0.35, 0.45); glow(0xffe6b0, -12.1, L0 + 1.62, 1.55, 0.3, 0.06, 0.3);
+      // vitrines le long du mur nord : lingots, gemme, mallette, statuette dorée
+      for (const [vx, item] of [[-3.6, 0], [0, 1], [3.6, 2]]) {
+        hb(0x8a8f98, vx, L0, -9.05, 2.2, 0.95, 0.8); hb(GOLD, vx, L0 + 0.95, -9.05, 2.25, 0.05, 0.85);
+        hb(S(GLASS_ID, 0xd8eef8), vx, L0 + 1.0, -9.05, 2.1, 0.75, 0.72);
+        hb(0x2b2f36, vx, L0 + 1.75, -9.05, 2.2, 0.04, 0.8);
+        if (item === 0) for (let k = 0; k < 6; k++) hb(GOLD, vx - 0.5 + (k % 3) * 0.5, L0 + 1.0 + Math.floor(k / 3) * 0.13, -9.05, 0.42, 0.12, 0.22);
+        if (item === 1) { hb(0xe6e8eb, vx, L0 + 1.0, -9.05, 0.4, 0.25, 0.4); glow(0x5fe0ff, vx, L0 + 1.42, -9.05, 0.26, 0.26, 0.26); }
+        if (item === 2) { hb(0x2b2f36, vx - 0.35, L0 + 1.0, -9.05, 0.7, 0.45, 0.16); hb(GOLD, vx - 0.35, L0 + 1.46, -9.05, 0.24, 0.04, 0.06); hb(GOLD, vx + 0.55, L0 + 1.0, -9.05, 0.22, 0.5, 0.22); hb(GOLD, vx + 0.55, L0 + 1.55, -9.05, 0.14, 0.14, 0.14); }
+        glow(0xfff4d6, vx, L0 + 1.72, -9.05, 1.8, 0.02, 0.5);
+        solid(vx, L0, -9.05, 2.2, 0.8, 1.8);
+      }
+      // grand écran de surveillance au mur nord : carte du monde et points d'alerte
+      hb(0x2b3340, 0, L0 + 1.95, -9.68, 9.2, 2.3, 0.1);
+      glow(0x0d2a4a, 0, L0 + 3.1, -9.62, 8.8, 1.95, 0.02);
+      for (const [mx, my, mw, mh] of [[-3.2, 0.25, 1.6, 0.7], [-2.6, -0.45, 0.7, 0.8], [-0.3, 0.35, 1.0, 0.55], [0.2, -0.3, 0.8, 0.75], [1.9, 0.3, 2.2, 0.8], [3.3, -0.55, 0.8, 0.4]]) glow(0x2f7fbf, mx, L0 + 3.1 + my, -9.6, mw, mh, 0.02);
+      for (const [mx, my, c] of [[-2.9, 0.4, 0xff3b3b], [0.4, 0.1, 0xffc400], [2.6, 0.5, 0xff3b3b], [-2.4, -0.6, 0x3fff8a]]) glow(c, mx, L0 + 3.1 + my, -9.59, 0.14, 0.14, 0.02);
+      for (let k = -4; k <= 4; k++) glow(0x16426e, k, L0 + 3.1, -9.605, 0.015, 1.9, 0.01);
+      // portique de sécurité à l'entrée (on passe au centre)
+      for (const s of [-1, 1]) { hb(0xd9dde2, s * 0.95, L0, 8.75, 0.22, 2.3, 0.5); solid(s * 0.95, L0, 8.75, 0.22, 0.5, 2.3); }
+      hb(0xd9dde2, 0, L0 + 2.3, 8.75, 2.12, 0.22, 0.5); glow(0x3fff8a, 0, L0 + 2.42, 8.5, 0.5, 0.06, 0.02);
+      // horloges des fuseaux horaires au-dessus de l'accueil
+      for (const [k, cx2] of [[0, 3.4], [1, 4.6], [2, 5.8]]) {
+        hdeco(CYL_GEO, 0xf2efe6, BX + cx2, L0 + 3.2, BZ + 9.42, 0.75, 0.06, 0.75, Math.PI / 2);
+        hb(0x2b2f36, cx2, L0 + 3.2, 9.38, 0.04, 0.28, 0.01);
+        hdeco(BOX, 0x2b2f36, BX + cx2, L0 + 3.2, BZ + 9.38, 0.04, 0.2, 0.01, 0, 0, 0.6 + k * 1.3);
+      }
+      // grandes plantes dans les angles du hall
+      plantPot(11.8, L0, -8.8, 1.3); plantPot(11.8, L0, 8.8, 1.3); plantPot(-4.3, L0, 8.8, 1.1);
+
+      // == 1er : BUREAU DE MIDAS (nord) + SALLE DE RÉUNION (sud) ==
+      hb(CLOTH(0x7a5a14), -1.4, L1, -6.5, 6, 0.02, 3.2); hb(CLOTH(0xc9a24a), -1.4, L1 + 0.005, -6.5, 5.6, 0.02, 2.8);
+      hb(CLOTH(0x7a5a14), -1.4, L1 + 0.01, -6.5, 5.2, 0.02, 2.4);
+      bookcase(1.5, L1, -9.47, 1.9); bookcase(3.5, L1, -9.47, 1.9); solid(2.5, L1, -9.47, 4.0, 0.5, 2.7);
+      frame(-1.4, L1 + 2.2, -9.7, 2.2, 1.4, 'z', 0x8a6a1a); hb(GOLD, -1.4, L1 + 2.5, -9.66, 0.6, 0.8, 0.02);
+      hdeco(SPH_GEO, 0x3f7fc0, BX + 3.8, L1 + 1.15, BZ - 5.2, 0.6, 0.6, 0.6); hdeco(SPH_GEO, S(M.LEAF, 0x5f9f4f), BX + 3.75, L1 + 1.2, BZ - 5.15, 0.4, 0.3, 0.45);
+      hb(GOLD, 3.8, L1, -5.2, 0.08, 0.85, 0.08); hb(WOOD, 3.8, L1, -5.2, 0.5, 0.06, 0.5); solid(3.8, L1, -5.2, 0.5, 0.5, 1.5);
+      glow(0xffd76e, -2.2, L1 + 0.9, -6.4, 0.18, 0.25, 0.18); hb(GOLD, -2.2, L1 + 0.8, -6.4, 0.05, 0.12, 0.05);
+      for (const s of [-1, 1]) chair(1.4 + s * 1.1, L1, 7.5, 0);
+      for (const z of [5.9, 6.9]) { chair(-0.75, L1, z, 1); chair(3.55, L1, z, 3); }
+      hb(S(GLASS_ID, 0xd8eef8), 0.6, L1 + 0.42, 6.4, 0.12, 0.3, 0.12); hb(S(GLASS_ID, 0xd8eef8), 2.2, L1 + 0.42, 6.4, 0.12, 0.3, 0.12);
+      hb(0x2b3340, -3.3, L1 + 1.0, 9.68, 2.2, 1.4, 0.08); glow(0x123a5c, -3.3, L1 + 1.7, 9.63, 2.0, 1.2, 0.02);
+      for (const [bx2, h2] of [[-3.9, 0.4], [-3.5, 0.7], [-3.1, 0.55], [-2.7, 0.9]]) glow(0xffc400, bx2, L1 + 1.25 + h2 / 2, 9.61, 0.22, h2, 0.01);
+      // ailes du 1er : bureaux des agents (ouest) et salle de briefing (est)
+      for (const s of [-1, 1]) for (const z of [-9.15, 9.15]) for (let k = 0; k < 4; k++) {
+        const cx3 = s * (14.4 + k * 1.0);
+        hb(METAL, cx3, L1, z, 0.9, 1.35, 0.55);
+        for (let d = 0; d < 3; d++) { hb(0x7d8692, cx3, L1 + 0.2 + d * 0.42, z - Math.sign(z) * 0.28, 0.8, 0.34, 0.01); hb(0x2b2f36, cx3, L1 + 0.34 + d * 0.42, z - Math.sign(z) * 0.29, 0.25, 0.04, 0.02); }
+      }
+      for (const s of [-1, 1]) for (const z of [-9.15, 9.15]) solid(s * 15.9, L1, z, 4.0, 0.6, 1.4);
+      for (const z of [-4.55, 0, 4.55]) hb(CLOTH(0x52627a), -19.8, L1, z, 1.4, 1.35, 0.08);
+      for (const z of [-6.8, -2.3, 2.3, 6.8]) { glow(0xffe6b0, -19.6, L1 + 1.05, z - 0.8, 0.14, 0.1, 0.14); hb(0xe6dccb, -19.7, L1 + 0.85, z + 0.5, 0.35, 0.04, 0.45); }
+      hb(0xe6e8eb, -14.2, L1, 0, 0.45, 1.1, 0.45); hb(S(M.PANE, 0x7fc8ff), -14.2, L1 + 1.1, 0, 0.36, 0.45, 0.36); solid(-14.2, L1, 0, 0.5, 0.5, 1.6);
+      for (const z of [-1.4, 0, 1.4]) { chair(15.1, L1, z, 1, CLOTH(0x2b2f36)); chair(18.9, L1, z, 3, CLOTH(0x2b2f36)); }
+      for (const r of [0.6, 1.0]) glow(0x5fd0ff, 17, L1 + 1.5 + r * 0.6, 0, r * 2, 0.02, 0.04), glow(0x5fd0ff, 17, L1 + 1.5 + r * 0.6, 0, 0.04, 0.02, r * 2);
+      glow(0x9fe8ff, 17, L1 + 1.3, 0, 0.5, 0.5, 0.5);
+
+      // == 2e : OPEN SPACE DES AGENTS ==
+      for (const [wx, wz] of [[-6, -6.5], [6, -6.5], [-6, 6.5], [6, 6.5]]) {
+        chair(wx, L2, wz + 0.95, 0);
+        hb(0x2b2f36, wx - 0.3, L2 + 0.44, wz, 0.7, 0.03, 0.22);
+        glow(0xffe6b0, wx + 0.75, L2 + 0.75, wz - 0.2, 0.16, 0.1, 0.16); hb(0x2b2f36, wx + 0.75, L2 + 0.44, wz - 0.2, 0.04, 0.3, 0.04);
+        hb(0xf2efe6, wx + 0.45, L2 + 0.44, wz + 0.15, 0.3, 0.05, 0.4);
+      }
+      hb(0xe6e8eb, 0, L2, 9.25, 1.3, 1.0, 0.8); hb(0x2b2f36, 0, L2 + 1.0, 9.25, 1.2, 0.08, 0.7); glow(0x3fff8a, 0.45, L2 + 0.85, 8.84, 0.12, 0.06, 0.02); solid(0, L2, 9.25, 1.3, 0.8, 1.1);
+      hb(0xe6e8eb, 2.3, L2, 9.35, 0.45, 1.1, 0.45); hb(S(M.PANE, 0x7fc8ff), 2.3, L2 + 1.1, 9.35, 0.36, 0.45, 0.36); solid(2.3, L2, 9.35, 0.5, 0.5, 1.6);
+      hb(0xb08a5a, -2.4, L2 + 1.0, 9.69, 2.4, 1.4, 0.05);
+      for (let k = 0; k < 9; k++) hb([0xfff4b0, 0xf2efe6, 0xffd0d0, 0xd0e6ff][k % 4], -3.3 + (k % 3) * 0.85 + (k > 5 ? 0.2 : 0), L2 + 1.25 + Math.floor(k / 3) * 0.4, 9.66, 0.32, 0.28, 0.01);
+      hb(0x2b3340, 1.8, L2 + 1.05, -9.69, 3.4, 1.9, 0.08); glow(0x0f2f4f, 1.8, L2 + 2.0, -9.64, 3.2, 1.7, 0.02);
+      for (let k = 0; k < 5; k++) glow(k === 2 ? 0xff3b3b : 0x3fa9ff, 0.6 + k * 0.6, L2 + 2.4 - (k % 2) * 0.5, -9.62, 0.4, 0.22, 0.01);
+      plantPot(-7, L2, -9.1, 0.9);
+
+      // == 3e : SALON DES AGENTS ==
+      for (const s of [-1, 1]) hb(CLOTH(0x6b2f2f), 0, L3, s * 6.0, 6.2, 0.02, 2.4), hb(CLOTH(0xc9a24a), 0, L3 + 0.004, s * 6.0, 5.8, 0.02, 2.0), hb(CLOTH(0x6b2f2f), 0, L3 + 0.008, s * 6.0, 5.6, 0.02, 1.8);
+      hb(WOOD, 0, L3, 9.25, 6.2, 1.05, 0.7); hb(S(M.STONE, 0x2b2f36), 0, L3 + 1.05, 9.25, 6.4, 0.06, 0.85); solid(0, L3, 9.25, 6.2, 0.8, 1.15);
+      for (const x of [-2.1, -0.7, 0.7, 2.1]) { hb(0x2b2f36, x, L3, 8.35, 0.08, 0.75, 0.08); hb(CLOTH(0x8a2f2a), x, L3 + 0.75, 8.35, 0.42, 0.08, 0.42); hb(GOLD, x, L3 + 0.3, 8.35, 0.32, 0.03, 0.32); }
+      for (let k = 0; k < 2; k++) {
+        hb(WOODL, 0, L3 + 1.6 + k * 0.6, 9.62, 5, 0.05, 0.25);
+        for (let b = 0; b < 12; b++) glow([0xc98a1c, 0x3f8f3a, 0x9fe8ff, 0x8a2f2a][(b + k) % 4], -2.3 + b * 0.42, L3 + 1.8 + k * 0.6, 9.6, 0.1, 0.3, 0.1);
+      }
+      hb(0x1a1d22, 0, L3 + 1.25, -9.69, 4.4, 2.4, 0.08); glow(0x1f3a8a, 0, L3 + 2.45, -9.64, 4.2, 2.2, 0.02); glow(0xffffff, 0, L3 + 2.5, -9.62, 0.7, 0.7, 0.01);
+      bookcase(-3.6, L3, -9.47, 1.8); bookcase(3.6, L3, -9.47, 1.8); solid(-3.6, L3, -9.47, 1.9, 0.5, 2.7); solid(3.6, L3, -9.47, 1.9, 0.5, 2.7);
+      glow(0xffe6b0, -2.2, L3 + 0.6, 4.9, 0.2, 0.2, 0.2);
+      plantPot(-11.8, L3, 8.9, 1.0); plantPot(8, L3, -8.9, 1.0);
+
+      // tableaux encadrés aux étages (murs est/ouest intérieurs, entre les portes)
+      for (let f = 1; f <= 3; f++) for (const s of [-1, 1]) for (const z of [-2.6, 2.6]) {
+        if (f === 1 && Math.abs(z) > 6) continue;
+        frame(s * 12.72, LV[f] + 2.0, z, 1.6, 1.1, 'x', [0x3f6b8a, 0x8a5a3a, 0x5a7a4a, 0x7a3a4a][(f + (s > 0 ? 1 : 0) + (z > 0 ? 2 : 0)) % 4]);
+      }
+
+      // maillage lumineux unique
+      if (glowG.length) {
+        const gm = mergeGeometries(glowG); glowG.forEach((g) => g.dispose());
+        const mesh = new THREE.Mesh(gm, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+        mesh.name = 'agency-glow'; scene.add(mesh);
+      }
+    }
+
     // ---- TOIT DU BLOC CENTRAL : surface gravier sombre + groupes de
     // climatisation + garde-corps déjà en place ; le gravier est découpé
     // selon les rectangles de la dalle annulaire pour laisser OUVERTS le
@@ -6073,9 +6366,25 @@ function buildSpyPOI(p) {
     for (const [cx, cz, w, d] of [[8.625, 0, 8.25, 19.5], [-6.25, 0, 3.5, 19.5], [-10.375, -7.625, 4.75, 4.25], [-10.375, 7.625, 4.75, 4.25], [0, -6.875, 9, 5.75], [0, 6.875, 9, 5.75]]) {
       hdeco(BOX, 0xb2b7bd, BX + cx, 26.71, BZ + cz, w - 0.3, 0.06, d - 0.3);
     }
-    for (const [ax, az] of [[8.5, -7], [-8.5, 6], [2, -7.5], [-2, 7.5]]) {
-      hdeco(BOX, 0x9aa0a8, BX + ax, 27.15, BZ + az, 1.3, 0.85, 1.05);
-      hdeco(CYL_GEO, 0xa8adb4, BX + ax, 27.62, BZ + az, 0.42, 0.14, 0.42);
+    // groupes de climatisation : caisson à grilles, ventilateur, pieds et gaines
+    for (const [ax, az] of [[8.5, -6.6], [-8.5, 6], [2, -7.2]]) {
+      hdeco(BOX, 0x8f969f, BX + ax, 26.7, BZ + az, 1.4, 0.1, 1.15);               // socle
+      hdeco(BOX, 0x9aa0a8, BX + ax, 27.2, BZ + az, 1.3, 0.85, 1.05);
+      for (let k = -2; k <= 2; k++) hdeco(BOX, 0x6f767f, BX + ax + k * 0.24, 27.15, BZ + az + 0.53, 0.05, 0.6, 0.02); // grille
+      hdeco(CYL_GEO, 0x5b626b, BX + ax, 27.64, BZ + az, 0.8, 0.04, 0.8);          // hélice (grille)
+      hdeco(CYL_GEO, 0xa8adb4, BX + ax, 27.66, BZ + az, 0.18, 0.05, 0.18);
+      hdeco(BOX, 0xb7bdc4, BX + ax - 0.75, 26.9, BZ + az, 0.18, 0.18, 1.6);       // gaine vers le toit
+      propBox(BX + ax, 26.65, BZ + az, 0.7, 0.58, 1.0);
+    }
+    // bouches d'aération et antennes de transmission
+    for (const [vx, vz] of [[11.2, 2.5], [11.2, -2.5], [-11.8, -8.6]]) {
+      hdeco(CYL_GEO, 0xa8adb4, BX + vx, 27.05, BZ + vz, 0.45, 0.8, 0.45);
+      hdeco(CYL_GEO, 0x7f868f, BX + vx, 27.5, BZ + vz, 0.62, 0.1, 0.62);
+    }
+    for (const [tx, tz, th] of [[12, -9.1, 4.2], [11.4, -9.1, 3.0]]) {
+      hdeco(BOX, 0xb2b7bd, BX + tx, 26.65 + th / 2, BZ + tz, 0.08, th, 0.08);
+      for (let k = 1; k <= 3; k++) hdeco(BOX, 0xb2b7bd, BX + tx, 26.65 + th * k / 4, BZ + tz, 0.5 - k * 0.1, 0.04, 0.04);
+      hdeco(SPH_GEO, 0xff3030, BX + tx, 26.7 + th, BZ + tz, 0.14, 0.14, 0.14);
     }
 
     // ---- FAÇADE ET SILHOUETTE À LA FORTNITE : pierre rosée de taille, deux grandes tours rondes
@@ -6085,6 +6394,32 @@ function buildSpyPOI(p) {
       const g = p.h, ST = WALL;
       const sM = () => matC(ST, { roughness: 0.85 });
       const sb = (x, y, z, w, h, d) => makeStructBox(BX + x, y, BZ + z, w, h, d, sM(), { hp: 600, mat: 'stone', indestructible: true });
+      // BASTIONS de façade : seule la partie hors du bâtiment existe (segment de
+      // disque coupé au nu du mur sud, z = 10). Avant, le cylindre entier
+      // traversait le mur : courbe de pierre et collision invisible dans les
+      // angles du hall et du 1er étage.
+      const segGeos = new Map();
+      const segGeo = (r, cut) => {
+        const key = r.toFixed(3) + '/' + cut.toFixed(3);
+        if (segGeos.has(key)) return segGeos.get(key);
+        const a0 = Math.acos(Math.max(-1, Math.min(1, cut / r))), sh = new THREE.Shape(), N = 40;
+        for (let i = 0; i <= N; i++) { const a = -a0 + 2 * a0 * i / N; if (i) sh.lineTo(r * Math.sin(a), r * Math.cos(a)); else sh.moveTo(r * Math.sin(a), r * Math.cos(a)); }
+        sh.closePath();
+        let gg = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 1 });
+        gg.rotateX(Math.PI / 2); gg.translate(0, 0.5, 0); gg.clearGroups();
+        const idx = []; for (let i = 0; i < gg.attributes.position.count; i++) idx.push(i); gg.setIndex(idx);
+        segGeos.set(key, gg); return gg;
+      };
+      const segDeco = (hex, cx, cz, r, y, h, cut) => hdeco(segGeo(r, cut), hex, BX + cx, y + h / 2, BZ + cz, 1, h, 1);
+      const propDiscCut = (x, y, z, r, h, n, zMin) => {
+        const w = (2 * r) / n;
+        for (let i = 0; i < n; i++) {
+          const x0 = -r + i * w, x1 = x0 + w, far = Math.max(Math.abs(x0), Math.abs(x1));
+          const hz = Math.sqrt(Math.max(0, r * r - far * far)); if (hz < 0.1) continue;
+          const z0 = Math.max(z - hz, zMin), z1 = z + hz; if (z1 - z0 < 0.1) continue;
+          propBox(x + (x0 + x1) / 2, y, (z0 + z1) / 2, w / 2, (z1 - z0) / 2, h);
+        }
+      };
       const drum = (cx, cz, r, y0, y1) => { hdeco(CYL_HI, ST, BX + cx, (y0 + y1) / 2, BZ + cz, 2 * r, y1 - y0, 2 * r); propDisc(BX + cx, y0, BZ + cz, r * 0.96, y1 - y0, 12); };
       const ring = (cx, cz, r, y, h = 0.5, grow = 0.45, hex = CORN) => hdeco(CYL_HI, hex, BX + cx, y + h / 2, BZ + cz, 2 * (r + grow), h, 2 * (r + grow));
       const rail = (x0, z0, x1, z1, y, posts = true) => {
@@ -6118,14 +6453,15 @@ function buildSpyPOI(p) {
 
       // -- bastions ronds de part et d'autre de l'entrée (2 niveaux), terrasse sommitale à balustrade
       for (const sx of [-1, 1]) {
-        const cx = sx * 8.6, cz = 11.2, r = 4.7;
-        drum(cx, cz, r, g, 17.85);
-        ring(cx, cz, r, g, 0.7, 0.35);                  // socle
-        ring(cx, cz, r, 13.15, 0.5, 0.4);               // cordon du 1er niveau
-        ring(cx, cz, r, 17.35, 0.5, 0.55);              // corniche
-        hdeco(CYL_HI, CORN, BX + cx, 17.9, BZ + cz, 2 * (r + 0.1), 0.1, 2 * (r + 0.1)); // dessus
-        circRail(cx, cz, r + 0.2, 17.85, 30);           // balustrade sommitale
-        slits(cx, cz, r, 14.6, 2.4, [-0.62, 0.62, 1.25, -1.25, 1.9, -1.9]);
+        const cx = sx * 8.6, cz = 11.2, r = 4.7, cut = 10 - cz; // nu du mur sud
+        segDeco(ST, cx, cz, r, g, 17.85 - g, cut);
+        propDiscCut(BX + cx, g, BZ + cz, r * 0.96, 17.85 - g, 12, BZ + 10);
+        segDeco(CORN, cx, cz, r + 0.35, g, 0.7, cut);         // socle
+        segDeco(CORN, cx, cz, r + 0.4, 13.15, 0.5, cut);      // cordon du 1er niveau
+        segDeco(CORN, cx, cz, r + 0.55, 17.35, 0.5, cut);     // corniche
+        segDeco(CORN, cx, cz, r + 0.1, 17.85, 0.1, cut);      // dessus
+        circRail(cx, cz, r + 0.2, 17.85, 30, [Math.PI, -(cut + 0.4) / (r + 0.2)]); // balustrade sommitale (côté extérieur)
+        slits(cx, cz, r, 14.6, 2.4, [-0.62, 0.62, 1.25, -1.25]);
         medallion(cx, cz, r, 14.9, 1.3);
       }
       // -- haute tour ronde centrale (sur le toit, côté sud, hors du trou d'atrium)
@@ -7677,7 +8013,7 @@ function startGame() {
     boss.lodPhase = 0; boss.lodAcc = 0; // sinon les PNJ éloignés de la caméra ne pensent plus (NaN % 4)
     if (route) { boss.route = route; boss.routeIdx = 0; }
     boss.patrolId = `${p.key}-boss`; boss.patrolSpeed = 0.62;
-    boss.pos.set(bossW.x, spawnAt(bossW), bossW.z);
+    boss.pos.set(bossW.x, route && route.y ? route.y + 0.15 : spawnAt(bossW), bossW.z);
     boss.mode = 'ground'; boss.grounded = true; boss.mesh.visible = true;
     boss.hp = cfg.hp; boss.shield = cfg.shield; boss.heals = 3;
     boss.slots[1] = { kind: 'weapon', id: cfg.weapon, rarity: 5, mag: 0 }; boss.slots[1].mag = magOf(boss.slots[1]);
@@ -7692,10 +8028,12 @@ function startGame() {
       h.lodPhase = i % 4; h.lodAcc = 0; // mise à jour des PNJ éloignés (comme les bots)
       // spawn sur le circuit (décalé pour ne pas s'empiler) : jamais dans un mur
       const ownRoute = spyPatrol(p, i + 1);
-      const w = ownRoute ? ownRoute[1 % ownRoute.length] : (() => { const bp = randomLandPoint(p.x, p.z, p.r * 0.8); return { x: bp.x, z: bp.z }; })();
-      if (ownRoute) { h.route = ownRoute; h.routeIdx = 1 % ownRoute.length; }
-      h.patrolId = `${p.key}-ombre-${i + 1}`; h.patrolSpeed = 0.67 + i * 0.045;
-      h.pos.set(w.x, spawnAt(w), w.z);
+      // départ à un point différent de son circuit pour chaque Ombre (pas de marche au pas)
+      const k0 = ownRoute ? (ownRoute.y ? randi(0, ownRoute.length - 1) : 1 % ownRoute.length) : 0;
+      const w = ownRoute ? ownRoute[k0] : (() => { const bp = randomLandPoint(p.x, p.z, p.r * 0.8); return { x: bp.x, z: bp.z }; })();
+      if (ownRoute) { h.route = ownRoute; h.routeIdx = k0; }
+      h.patrolId = `${p.key}-ombre-${i + 1}`; h.patrolSpeed = 0.6 + ((i * 37) % 7) * 0.025;
+      h.pos.set(w.x, ownRoute && ownRoute.y ? ownRoute.y + 0.15 : spawnAt(w), w.z);
       h.mode = 'ground'; h.grounded = true; h.mesh.visible = true;
       h.hp = 100; h.shield = 50; h.heals = 1;
       h.slots[1] = randWeaponItem(1); h.cur = 1; h.armed = true;
@@ -10341,7 +10679,7 @@ window.render_game_to_text = () => JSON.stringify({
   alive: chars.filter((c) => c.alive && !c.hench).length, storm: { phase: storm.phase, r: Math.round(storm.r), stage: storm.stage }, builds: builds.size,
 });
 window.__game = { rocks, clouds, get play() { return play; }, fx, flora, grass, doors, structs, rebuildHouse, towers, outline,
-  ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
+  ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, colsAt: (x, z, r) => { const o = []; queryCols(x, z, r, o); return o.filter((c) => c.alive !== false).map((c) => ({ kind: c.kind, type: c.type, minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, minY: c.minY, maxY: c.maxY, passable: !!c.passable })); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
   PHASES, stormDamageFor, get playerTotal() { return PLAYER_TOTAL; }, propCols, binds: BIND, settings: SET, get busEnded() { return bus.ended; }, matGain, matFlights: () => matFlights.length, pickTrailPool, goDown, reviveChar, canGoDown, ping, pingAhead, get marker() { return marker; },
   // capture libre (QA visuelle) : rendu depuis un point de vue arbitraire
   FEEL, SET, SND, UI, beginTop1, showElimCard, pickToast, uiShieldBreak, bulletImpact, updateFeel, bulletWhiz, audioInfo, sfx,

@@ -42,6 +42,21 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 - 30, 50 ou 100 joueurs, modes Solo, Duo, Escouade avec coéquipiers IA.
 - Lobby avec groupe, amis, boutique du jour, passe de combat, défis, casier, paramètres.
 
+## L'Agence vivante : un trajet par garde, des pièces meublées (v15)
+
+- **Un trajet par garde** : Midas fait la ronde du hall, et ses six Ombres ont chacune leur zone : l'armurerie, la salle des serveurs, le 1er étage (bureau de Midas et bureaux des agents), le 2e, le 3e et le toit. Chacune part d'un point différent de son circuit et marche à sa propre allure.
+- **Pauses d'inspection** : à certains points, le garde s'arrête et balaie la pièce du regard avant de repartir. Il ralentit en approchant d'un point au lieu de s'arrêter net.
+- **Plus de bots collés** : chaque PNJ garde un espace personnel et s'écarte doucement d'un voisin trop proche. En patrouille, celui qui croise un collègue de face lui laisse le passage (le boss passe en premier). Un garde bloqué contre un obstacle saute, puis vise le point suivant.
+- **Autres POI corrigés** : à La Plateforme, un point de ronde était à l'intérieur de la salle de contrôle fermée, et les gardes s'y entassaient. La ronde fait maintenant le tour de la salle. Au Requin, au Yacht et à la Grotte, chaque Ombre fait sa pause au milieu de son secteur, plus au bout partagé avec sa voisine.
+- **Tours de façade** : les deux tours rondes de l'entrée traversaient le mur et apparaissaient comme un mur courbe dans les angles du hall et du 1er étage, avec une collision invisible. Elles s'arrêtent maintenant au nu de la façade.
+- **Pièces détaillées** :
+  - **hall** : dallage de marbre jointé, salon d'attente (canapé, fauteuils, table basse, lampadaire, tapis), vitrines (lingots, gemme, mallette), grand écran de surveillance avec carte du monde, portique de sécurité, horloges des fuseaux horaires, grandes plantes ;
+  - **1er étage** : tapis doré, bibliothèques, tableau et globe dans le bureau de Midas ; chaises et écran de résultats dans la salle de réunion ; classeurs, cloisons, lampes et fontaine à eau chez les agents ; chaises et hologramme en salle de briefing ;
+  - **2e étage** : chaises, claviers, lampes et dossiers aux postes, photocopieuse, fontaine, tableau de liège à post-it, écran de missions ;
+  - **3e étage** : bar avec tabourets et étagères de bouteilles, tapis, grand écran, bibliothèques ;
+  - **partout** : plafonniers lumineux, nez de marche dorés, tableaux encadrés ;
+  - **toit** : climatiseurs à grilles (désormais solides), bouches d'aération, antennes à feu rouge.
+
 ## Missions de partie et menace progressive (v14)
 
 - **Missions** : trois objectifs toujours visibles sous la minicarte (éliminations, coffres, dégâts, tempêtes survécues, top N, constructions, récolte, tirs à la tête). Il y a toujours une mission de combat.
