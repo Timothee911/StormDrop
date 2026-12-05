@@ -416,7 +416,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('grappin tiré et propulse le joueur', grap.fired === true && grap.vel > 8, JSON.stringify(grap));
 
   // --- 9bis. La Grotte : base de l'Ombre cachée sous une montagne rocheuse.
-  // Entrées : la bouche du crâne (à pied sec, depuis le canyon côté mer) et le
+  // Entrées : l'arche rocheuse (à pied sec, depuis le canyon côté mer) et le
   // grand puits du sommet. Sol de la salle à 3,4 ; seul le lagon intérieur
   // (coin nord-est) est en eau ---
   const cave = await frame.evaluate(() => {
@@ -508,7 +508,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // on remonte jusqu'à la caverne EN PASSANT DANS LA BOUCHE DU CRÂNE — le
     // joueur reste au sol, ne nage jamais et arrive sur le sol sec (3,4)
     p.pos.set(294, 1.0, 165); p.vel.set(0, 0, 0); p.mode = 'ground'; p.grounded = true;
-    G.setCam(Math.PI / 2, 0); // regarde plein ouest (vers la bouche du crâne)
+    G.setCam(Math.PI / 2, 0); // regarde plein ouest (vers l'arche)
     let swamEntree = false;
     G.keys.KeyW = true;
     for (let i = 0; i < 110; i++) {
@@ -518,7 +518,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       if (p.pos.x < 278) break;
     }
     G.keys.KeyW = false;
-    R.push(['canyon -> bouche du crâne -> caverne à pied', p.alive && p.grounded && p.pos.x < 279 && p.pos.y > 3 && !swamEntree, 'x=' + p.pos.x.toFixed(1) + ' y=' + p.pos.y.toFixed(1) + ' grounded=' + p.grounded + ' swam=' + swamEntree]);
+    R.push(['canyon -> arche -> caverne à pied', p.alive && p.grounded && p.pos.x < 279 && p.pos.y > 3 && !swamEntree, 'x=' + p.pos.x.toFixed(1) + ' y=' + p.pos.y.toFixed(1) + ' grounded=' + p.grounded + ' swam=' + swamEntree]);
     // la caverne est SÈCHE : plus de patauge ni de natation, sol plat à 3,4
     R.push(['caverne sèche (sol 3,4, au-dessus de la mer)', p.inWater === false && Math.abs(p.pos.y - 3.4) < 0.6, 'y=' + p.pos.y.toFixed(1) + ' inWater=' + p.inWater]);
     // RETOUR : la sortie se remonte dans l'autre sens jusqu'au canyon
@@ -534,7 +534,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     G.keys.KeyW = false;
     R.push(['retour caverne -> canyon à pied', p.alive && p.grounded && p.pos.x > 290 && !swamRetour, 'x=' + p.pos.x.toFixed(1) + ' y=' + p.pos.y.toFixed(1) + ' grounded=' + p.grounded + ' swam=' + swamRetour]);
     // CÔTÉ ÎLE : la montagne est pleine — on peut la gravir par le flanc ouest
-    // mais la caverne n'est atteignable QUE par la bouche du crâne (côté
+    // mais la caverne n'est atteignable QUE par l'arche (côté
     // canyon, x > 280) : aucune entrée sauvage à travers la montagne
     p.pos.set(210, 13.5, 165); p.vel.set(0, 0, 0); p.mode = 'ground'; p.grounded = true;
     G.setCam(-Math.PI / 2, -0.1); // regarde plein est (montagne)
@@ -546,7 +546,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const inG = G.inGrotto(p.pos.x, p.pos.z);
       if (inG && p.pos.y < 12.9) { // entré dans la caverne
         // entrée légitime : par le haut (puits, on était déjà au-dessus de
-        // l'empreinte) ou par la bouche du crâne ; sinon à travers la roche
+        // l'empreinte) ou par l'arche ; sinon à travers la roche
         if (!prevIn && p.pos.x < 280) viaMontagne = true;
         break;
       }
@@ -560,12 +560,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // coffre-fort de la Grotte posé sur le sol sec de la caverne (3,4)
     const vg = G.vaults.find((v) => v.poi.key === 'grotto');
     R.push(['coffre-fort dans la caverne sèche', !!vg && vg.y > 2.5 && vg.y < 4.5, vg ? 'y=' + vg.y.toFixed(1) : 'absent']);
-    // crâne de l'Ombre : façade PLEINE sur la face EST de la montagne, FACE À
-    // L'OCÉAN — la bouche du crâne est l'entrée sèche (paroi x 281,8-284,2,
-    // tempes z 149.5-180.5, dôme jusqu'à y ~24, socle au sol sec 3,4 : le crâne
-    // max.x <= 286) — il émerge devant la montagne et regarde l'océan
+    // FALAISE EST : la roche organique de la façade (percée de l'arche
+    // d'entrée) regarde l'océan — paroi x ~282-290, du sol sec (3,4) à ~20 m,
+    // de part et d'autre de l'arche (z 149-181)
     const sb = G.grottoSkullBounds;
-    R.push(["crâne de l'Ombre face à l'océan (falaise est)", !!sb && sb.min.x >= 281 && sb.max.x <= 286 && (sb.min.x + sb.max.x) / 2 > 275 && sb.min.y >= 3 && sb.max.y >= 21 && sb.min.z <= 155 && sb.max.z >= 175, sb ? 'x ' + sb.min.x.toFixed(1) + '-' + sb.max.x.toFixed(1) + ' y ' + sb.min.y.toFixed(1) + '-' + sb.max.y.toFixed(1) + ' z ' + sb.min.z.toFixed(1) + '-' + sb.max.z.toFixed(1) : 'absent']);
+    R.push(["falaise rocheuse face à l'océan (arche d'entrée)", !!sb && sb.min.x >= 281 && sb.max.x <= 291 && (sb.min.x + sb.max.x) / 2 > 275 && sb.min.y >= 3 && sb.max.y >= 19 && sb.min.z <= 155 && sb.max.z >= 175, sb ? 'x ' + sb.min.x.toFixed(1) + '-' + sb.max.x.toFixed(1) + ' y ' + sb.min.y.toFixed(1) + '-' + sb.max.y.toFixed(1) + ' z ' + sb.min.z.toFixed(1) + '-' + sb.max.z.toFixed(1) : 'absent']);
     // les maisons (bunkers) sont bien posées : terrain plat sous toute l'emprise
     {
       let flat = true, worst = 0;

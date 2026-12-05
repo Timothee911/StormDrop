@@ -42,6 +42,14 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 - 30, 50 ou 100 joueurs, modes Solo, Duo, Escouade avec coéquipiers IA.
 - Lobby avec groupe, amis, boutique du jour, passe de combat, défis, casier, paramètres.
 
+## La Grotte, une vraie grotte (v13)
+
+- **Roche naturelle** : la caverne n'est plus faite de blocs carrés. Parois, voûte, puits et cratère sont une seule roche irrégulière, sculptée par le jeu au chargement. La roche est lissée, sans facettes ni pixels, avec des strates et des zones humides.
+- **Voûte arrondie** : la salle a des coins arrondis, et sa voûte s'abaisse en berceau vers les parois. Une cinquantaine de stalactites pendent du plafond, et quelques stalagmites et éboulis se dressent au pied des murs.
+- **Arche d'entrée** : la façade en crâne est remplacée par une falaise rocheuse avec des contreforts, percée d'une grande arche naturelle au bout du canyon. Le tunnel est voûté, éclairé d'une lueur chaude, avec des éboulis moussus au pied.
+- **Puits et cratère** : le puits est taillé dans la roche jusqu'au ciel. Le cratère au sommet est couvert de mousse et de blocs éboulés.
+- Le jeu ne change pas : mêmes entrées (arche et puits), même sol plat, même lagon, même base de l'Ombre avec Brutus, mêmes coffres.
+
 ## Herbe et arbres sans scintillement (v12)
 
 - **Brins d'herbe stables** : au loin, chaque brin garde au moins un demi-pixel de large à l'écran. Il ne passe plus sous le pixel, donc il ne clignote plus quand le vent le fait bouger. Le vent bouge aussi moins l'herbe lointaine.
