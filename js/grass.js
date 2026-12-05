@@ -101,7 +101,7 @@ export function createGrass(scene, T, { lowq = false, highq = false, weak = fals
   // ---- matériau
   const uni = {
     uWind: wind, tH: { value: hTex }, tC: { value: cTex }, tM: { value: mTex }, uCam: { value: new THREE.Vector3() },
-    uR: { value: R }, uBend: { value: Array.from({ length: 4 }, () => new THREE.Vector4(1e6, 1e6, 1, 0)) },
+    uR: { value: R }, uVH: { value: 720 }, uBend: { value: Array.from({ length: 4 }, () => new THREE.Vector4(1e6, 1e6, 1, 0)) },
   };
   function material(kind) { // kind : 'hi' | 'lo' | 'fl'
     const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, color: 0xffffff });
@@ -109,7 +109,7 @@ export function createGrass(scene, T, { lowq = false, highq = false, weak = fals
       Object.assign(sh.uniforms, uni);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
         attribute vec2 aT; attribute vec2 aW; attribute vec2 aOff; attribute vec4 aRnd;
-        uniform float uWind, uR; uniform vec3 uCam; uniform vec4 uBend[4];
+        uniform float uWind, uR, uVH; uniform vec3 uCam; uniform vec4 uBend[4];
         uniform highp sampler2D tH; uniform sampler2D tC; uniform sampler2D tM;
         varying vec3 vGC; varying float vGT;
         ${GRASS_GLSL}
@@ -141,13 +141,18 @@ export function createGrass(scene, T, { lowq = false, highq = false, weak = fals
         hgt *= keep;
         float cy = cos(aRnd.y), sy = sin(aRnd.y);
         vec2 bp = position.xz - aW * 0.55 * (1.0 - smoothstep(1.0, 6.5, distance(gw, uCam.xz)));
+        // jamais plus fin qu'un pixel : au loin le brin s'élargit pour couvrir ~1,3 pixel
+        // (sinon il tombe entre les pixels et clignote quand il bouge — le « grésillement »)
+        float pxW = distance(gw, uCam.xz) * 2.0 / (projectionMatrix[1][1] * uVH);
+        float aw_ = length(aW);
+        if (aw_ > 1e-5) bp += aW / aw_ * max(0.0, pxW * 0.65 - aw_);
         vec3 lp = vec3(bp.x * cy - bp.y * sy, position.y, bp.x * sy + bp.y * cy);
         float bladeT = aT.y > 1.5 ? position.y : aT.x;
         float sz = ${kind === 'fl' ? '(0.75 + 0.5 * aRnd.x) * min(1.0, keep * 2.0)' : `(0.85 + 0.4 * aRnd.z) * min(1.0, keep * 3.0) * (1.0 + gd * ${kind === 'lo' ? '0.012' : '0.008'})`};
         lp.xz *= sz * (0.78 + 0.22 * tr.w); ${kind === 'fl' ? 'lp.y = lp.y * hgt;' : 'lp.y *= hgt;'}
         // vent : grandes rafales qui traversent la prairie + frémissement
         float gust = grassGust(gw, uWind), fl = sin(uWind * 4.2 + gw.x * 2.1 + gw.y * 1.7 + aT.y * 6.0);
-        vec2 push = vec2(0.86, 0.5) * ((gust - 0.28) * 0.62 + fl * 0.035);
+        vec2 push = vec2(0.86, 0.5) * ((gust - 0.28) * 0.62 + fl * 0.035 * (1.0 - smoothstep(8.0, 24.0, gd))) * (1.0 - 0.6 * smoothstep(12.0, uR, gd)); // au loin l'herbe ondule doucement, sans frémir
         // couchée sous les pas et les roues
         float flat_ = 0.0;
         for (int i = 0; i < 4; i++) { vec2 dv = gw + lp.xz - uBend[i].xy; float dl = length(dv), k = smoothstep(uBend[i].z, uBend[i].z * 0.25, dl) * step(abs(tr.x - uBend[i].w), 1.6); push += dv / max(dl, 0.05) * k * 1.1; flat_ = max(flat_, k); }

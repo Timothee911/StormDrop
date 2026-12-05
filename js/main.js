@@ -10223,6 +10223,7 @@ function frame() {
   } else { sunLight.position.copy(SUN_OFF).multiplyScalar(1.5); sunLight.target.position.set(0, 0, 0); }
   updateLamps(); cullSmall(dt);
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = (shadowN++ & 1) === 0; // ombres recalculées une image sur deux
+  grass.uniforms.uVH.value = renderer.domElement.height; // taille d'un pixel à l'écran : les brins lointains ne descendent jamais sous ~1 pixel
   flora.update(camera.position); bendGrass(); grass.update(camera.position);
   updateFeel(dt);
   syncLin(); syncPost(); outline.render(scene, camera);
