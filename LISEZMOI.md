@@ -42,6 +42,14 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 - 30, 50 ou 100 joueurs, modes Solo, Duo, Escouade avec coéquipiers IA.
 - Lobby avec groupe, amis, boutique du jour, passe de combat, défis, casier, paramètres.
 
+## Voitures chasse-neige et collisions à la vraie forme (v18)
+
+- **Chasse-neige** : chaque voiture porte une lame jaune à l'avant (trois pans recourbés, bandes de danger, bras de poussée, gyrophare). Lancée à plus de 4 m/s, elle rase d'un seul coup tout ce qui se détruit : murs de maisons, portes, constructions des joueurs, meubles (lit compris), arbres et cactus. Elle continue sa route en ralentissant un peu à chaque choc. Les rochers, les coffres-forts, les socles et les murs indestructibles l'arrêtent toujours.
+- **La voiture monte sur les rebords bas** (socle de maison, perron, dalle jusqu'à 75 cm) au lieu d'y buter, et roule au niveau du plancher dans une maison défoncée.
+- **Véhicules en boîte orientée** : une voiture garée en biais n'a plus de bord invisible autour d'elle. On se colle à la carrosserie, les écrasements suivent sa vraie forme, et ses chocs contre le décor sont testés par axes séparateurs.
+- **Troncs, cactus et rochers ronds** : les arbres et cactus bloquent par un cercle à la taille du tronc, et non plus par un carré. Les rochers sont des ellipses bombées : on enjambe un petit rocher, un gros nous arrête sur sa pente raide.
+- **Test dédié** (`qa-plow-collisions`) : mur rasé d'un coup et voiture qui passe, mur indestructible qui arrête, voiture en diagonale sans mur invisible, écart au tronc, petit et gros rocher, et aucun personnage enfoncé dans un mur après 20 s de partie.
+
 ## Prise en main des armes et des pioches (v17)
 
 - **Deux mains sur l'arme** : chaque arme à feu a une poignée et un garde-main repérés. Le bras droit se plie pour poser la paume sur la poignée, puis le bras gauche va chercher le garde-main ou la pompe du fusil à pompe (cinématique inverse à deux segments).

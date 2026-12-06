@@ -1229,6 +1229,64 @@ function queryCols(x, z, r, out) {
   return out;
 }
 
+// FORMES EXACTES DES COLLIDERS. La grille travaille sur des boîtes alignées (AABB) ;
+// certains objets portent en plus leur vraie forme, utilisée pour bloquer et porter :
+//  c.ob  = { x, z, c, s, hx, hz }        boîte orientée (véhicules : plus de mur invisible en diagonale)
+//  c.ell = { x, z, rx, rz, base, dome }  cercle / ellipse (troncs, cactus, rochers ; dome = dessus bombé)
+function colTop(c, x, z) {
+  const e = c.ell;
+  if (!e || !e.dome) return c.maxY;
+  const u = (x - e.x) / e.rx, v = (z - e.z) / e.rz, q = Math.min(1, u * u + v * v);
+  return e.base + (c.maxY - e.base) * (0.25 + 0.75 * Math.sqrt(1 - q));
+}
+function colOver(c, x, z, tol) {
+  if (c.ob) { const o = c.ob, dx = x - o.x, dz = z - o.z; return Math.abs(dx * o.c - dz * o.s) <= o.hx + tol && Math.abs(dx * o.s + dz * o.c) <= o.hz + tol; }
+  if (c.ell) { const e = c.ell, u = (x - e.x) / (e.rx + tol), v = (z - e.z) / (e.rz + tol); return u * u + v * v <= 1; }
+  return x >= c.minX - tol && x <= c.maxX + tol && z >= c.minZ - tol && z <= c.maxZ + tol;
+}
+// cercle (x, z, r) contre la forme : true + _push = déplacement pour en sortir
+const _push = { x: 0, z: 0 };
+function colPush(c, x, z, r) {
+  let lx, lz, hx, hz, o = c.ob;
+  if (c.ell) {
+    const e = c.ell, ax = e.rx + r, az = e.rz + r, dx = x - e.x, dz = z - e.z, u = dx / ax, v = dz / az, q = u * u + v * v;
+    if (q >= 1) return false;
+    if (q < 1e-8) { _push.x = ax; _push.z = 0; return true; }
+    const k = 1 / Math.sqrt(q) - 1; _push.x = dx * k; _push.z = dz * k; return true;
+  }
+  if (o) { const dx = x - o.x, dz = z - o.z; lx = dx * o.c - dz * o.s; lz = dx * o.s + dz * o.c; hx = o.hx; hz = o.hz; }
+  else { lx = x - (c.minX + c.maxX) / 2; lz = z - (c.minZ + c.maxZ) / 2; hx = (c.maxX - c.minX) / 2; hz = (c.maxZ - c.minZ) / 2; }
+  const ex = lx - clamp(lx, -hx, hx), ez = lz - clamp(lz, -hz, hz), d2 = ex * ex + ez * ez;
+  if (d2 >= r * r) return false;
+  let mx = 0, mz = 0;
+  if (d2 > 1e-8) { const d = Math.sqrt(d2), k = (r - d) / d; mx = ex * k; mz = ez * k; }
+  else { // centre dans la boîte : on ressort par la face la plus proche
+    const p0 = lx + hx, p1 = hx - lx, p2 = lz + hz, p3 = hz - lz, m = Math.min(p0, p1, p2, p3);
+    if (m === p0) mx = -(p0 + r); else if (m === p1) mx = p1 + r; else if (m === p2) mz = -(p2 + r); else mz = p3 + r;
+  }
+  if (o) { _push.x = mx * o.c + mz * o.s; _push.z = -mx * o.s + mz * o.c; } else { _push.x = mx; _push.z = mz; }
+  return true;
+}
+// boîte orientée A contre un collider (boîte, boîte orientée ou ellipse) : test des axes séparateurs
+const _obB = { x: 0, z: 0, c: 1, s: 0, hx: 0, hz: 0 };
+function obbHits(A, c) {
+  if (c.ell) { // cercle moyen contre la boîte orientée
+    const e = c.ell, dx = e.x - A.x, dz = e.z - A.z, lx = dx * A.c - dz * A.s, lz = dx * A.s + dz * A.c;
+    const ex = lx - clamp(lx, -A.hx, A.hx), ez = lz - clamp(lz, -A.hz, A.hz), r = (e.rx + e.rz) / 2;
+    return ex * ex + ez * ez < r * r;
+  }
+  let B = c.ob;
+  if (!B) { B = _obB; B.x = (c.minX + c.maxX) / 2; B.z = (c.minZ + c.maxZ) / 2; B.hx = (c.maxX - c.minX) / 2; B.hz = (c.maxZ - c.minZ) / 2; B.c = 1; B.s = 0; }
+  const dx = B.x - A.x, dz = B.z - A.z;
+  // axes : droite (c, -s) et avant (s, c) de chaque boîte
+  for (const [nx, nz] of [[A.c, -A.s], [A.s, A.c], [B.c, -B.s], [B.s, B.c]]) {
+    const rA = A.hx * Math.abs(nx * A.c - nz * A.s) + A.hz * Math.abs(nx * A.s + nz * A.c);
+    const rB = B.hx * Math.abs(nx * B.c - nz * B.s) + B.hz * Math.abs(nx * B.s + nz * B.c);
+    if (Math.abs(nx * dx + nz * dz) >= rA + rB) return false;
+  }
+  return true;
+}
+
 // Raycast targets
 const rayTargets = [];
 function addTarget(m) { rayTargets.push(m); }
@@ -1417,7 +1475,7 @@ let trunkIM, leafIM, leafBallIM, rockIM, cactusIM;
       (pine ? leafIM : leafBallIM).setMatrixAt(i, dummy.matrix);
     }
     tree.col = addCollider({ type: 'box', minX: p.x - 0.5 * s, maxX: p.x + 0.5 * s, minZ: p.z - 0.5 * s, maxZ: p.z + 0.5 * s, minY: tree.y, maxY: tree.y + (T.can && !id.startsWith('pine') ? 5 : 3.2) * s });
-    tree.col.tree = tree;
+    tree.col.tree = tree; tree.col.ell = { x: p.x, z: p.z, rx: 0.42 * s, rz: 0.42 * s }; // tronc rond
     trees.push(tree);
   });
   for (const t of trees) t.ims = [trunkIM, leafIM, leafBallIM];
@@ -1436,7 +1494,7 @@ let trunkIM, leafIM, leafBallIM, rockIM, cactusIM;
     dummy.position.set(p.x, p.h - 0.1, p.z); dummy.rotation.set(0, rand(6.28), 0); dummy.scale.set(s, s, s); dummy.updateMatrix();
     cactusIM.setMatrixAt(i, dummy.matrix); cactusIM.setColorAt(i, lc.setHSL(0.3 + rand(0.04), 0.5, 0.33 + rand(0.08)));
     const c = { i, x: p.x, z: p.z, y: p.h, s, hp: 120, alive: true, ims: [cactusIM] };
-    c.col = addCollider({ type: 'box', minX: p.x - 0.5 * s, maxX: p.x + 0.5 * s, minZ: p.z - 0.5 * s, maxZ: p.z + 0.5 * s, minY: p.h, maxY: p.h + 3.4 * s }); c.col.tree = c;
+    c.col = addCollider({ type: 'box', minX: p.x - 0.5 * s, maxX: p.x + 0.5 * s, minZ: p.z - 0.5 * s, maxZ: p.z + 0.5 * s, minY: p.h, maxY: p.h + 3.4 * s }); c.col.tree = c; c.col.ell = { x: p.x, z: p.z, rx: 0.48 * s, rz: 0.48 * s };
     cacti.push(c);
   });
   if (!cpts.length) cactusIM.setMatrixAt(0, ZERO_M);
@@ -1465,7 +1523,7 @@ let trunkIM, leafIM, leafBallIM, rockIM, cactusIM;
     const v = (R() * 3) | 0, k = s / [1.5, 1.6, 1.7][v];
     rock.flora = flora.add('rock' + v, p.x, p.h - 0.12 * s, p.z, (R() < 0.5 ? 0 : Math.PI) + rand(-0.25, 0.25), k, k * 1.02, k * [0.95, 0.8, 0.68][v]);
     rock.col = addCollider({ type: 'box', minX: p.x - s, maxX: p.x + s, minZ: p.z - s * 0.8, maxZ: p.z + s * 0.8, minY: p.h - 1, maxY: p.h + s * 1.0 });
-    rock.col.rock = rock;
+    rock.col.rock = rock; rock.col.ell = { x: p.x, z: p.z, rx: s, rz: s * 0.8, base: p.h, dome: true }; // pierre bombée : bords enjambables
     rocks.push(rock);
   });
   rockIM.visible = false; rockIM.userData.rockIM = true; scene.add(rockIM); addTarget(rockIM);
@@ -1817,8 +1875,10 @@ function furniture(cx, cz, y, w, d, skipCorner, accent, avoid, office) {
     if (avoid && avoid.some((a) => Math.hypot(a.x - x, a.z - z) < 2)) continue;
     let k = pick(kinds); for (let n = 0; n < 6 && used.has(k); n++) k = pick(kinds);
     used.add(k);
-    const put = (id, dx = 0, dy = 0, dz = 0, ry = 0, col = null) => flora.add(id, x + s * dx, y + dy, z + s * dz, ry + (s < 0 ? Math.PI : 0), 1, 1, 1, col === null ? null : _fc.setHex(col));
-    const solid = (dx, dz, hx, hz, h) => propBox(x + s * dx, y, z + s * dz, hx, hz, h);
+    // ensemble de meubles : modèles + colliders, pour pouvoir le briser d'un bloc (chasse-neige)
+    const set = { items: [], cols: [], house: curHouse, d0: curHouse ? curHouse.deco.length : 0 };
+    const put = (id, dx = 0, dy = 0, dz = 0, ry = 0, col = null) => { const it = flora.add(id, x + s * dx, y + dy, z + s * dz, ry + (s < 0 ? Math.PI : 0), 1, 1, 1, col === null ? null : _fc.setHex(col)); set.items.push(it); return it; };
+    const solid = (dx, dz, hx, hz, h) => { const c = propBox(x + s * dx, y, z + s * dz, hx, hz, h); set.cols.push(c); return c; };
     const small = (h, list, dx, dz) => put(pick(list), dx, h, dz, rand(6.28));
     if (k === 'table') {
       put('table'); put('chaise', 0.1, 0, 0.66, Math.PI + rand(-0.4, 0.4)); small(0.83, ['mug', 'cafe', 'soda'], -0.45, 0.05); small(0.83, ['papiers', 'bloc', 'livres'], 0.3, -0.08);
@@ -1844,6 +1904,8 @@ function furniture(cx, cz, y, w, d, skipCorner, accent, avoid, office) {
     else if (k === 'cooler') { put('fontaine', -0.3); put('poubelle', 0.35); put('plante4', 0.95, 0, 0, rand(6.28)); solid(-0.3, 0, 0.18, 0.2, 1.35); solid(0.35, 0, 0.22, 0.22, 0.6); }
     else if (k === 'vending') { put('distrib', -0.3); put('poubelle', 0.6, 0, 0.1); put('extinct', 1.0, 0, -0.2); solid(-0.3, 0, 0.52, 0.54, 1.95); solid(0.6, 0.1, 0.22, 0.22, 0.6); }
     else { put('bureau2'); put('imprim', -0.35, 0.78, 0); put('papiers', 0.4, 0.78, 0, 0.3); put('carton', 1.15, 0, 0.05); solid(0, 0, 0.8, 0.42, 0.85); solid(1.15, 0.05, 0.28, 0.28, 0.6); } // printer
+    if (set.house) set.deco = set.house.deco.slice(set.d0); // lit : boîtes du décor fusionné de la maison
+    for (const c of set.cols) c.furn = set;
     placed++;
   }
   // suspension au plafond, décalée à l'écart de l'escalier et au-dessus des têtes
@@ -1855,6 +1917,20 @@ function propBox(x, y, z, hx, hz, h) {
   if (AGX) { x = AGX.X(x); z = AGX.Z(z); hx *= AGX.k; hz *= AGX.k; }
   const c = addCollider({ type: 'box', minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, minY: y, maxY: y + h, indestructible: true, kind: 'prop' });
   propCols.push(c); return c;
+}
+// ensemble de meubles brisé (voiture chasse-neige) : modèles retirés, colliders supprimés, éclats
+function smashFurn(set) {
+  if (!set || set.gone) return;
+  set.gone = true;
+  for (const it of set.items) if (it) flora.remove(it);
+  if (set.deco && set.deco.length) { // pièces fusionnées au décor de la maison (lit) : retirées puis étage reconstruit
+    const H = set.house, chunks = new Set(set.deco.map((e) => e.chunk));
+    H.deco = H.deco.filter((e) => !set.deco.includes(e));
+    for (const k of chunks) rebuildHouse(H, k);
+  }
+  const c0 = set.cols[0];
+  for (const c of set.cols) removePropCol(c);
+  if (c0) { const p = _v1.set((c0.minX + c0.maxX) / 2, c0.minY + 0.5, (c0.minZ + c0.maxZ) / 2); burst(p, 0xb08a5a, 12, 6, 0.22, 1, 0.8); sfxAt('break', p, 0.5); }
 }
 function removePropCol(c) {
   if (!c) return;
@@ -2644,18 +2720,11 @@ function physics(ch, dt) {
     ch.pos.x += ch.vel.x * dt / nSub;
     ch.pos.z += ch.vel.z * dt / nSub;
     for (const c of tmpCols) {
-      if (c.type !== 'box' || c.passable) continue;
-      if (oldY + CH_H <= c.minY || oldY + stepUp >= c.maxY) continue;
-      const px = clamp(ch.pos.x, c.minX, c.maxX), pz = clamp(ch.pos.z, c.minZ, c.maxZ);
-      const dx = ch.pos.x - px, dz = ch.pos.z - pz, d2 = dx * dx + dz * dz;
-      if (d2 >= CH_R * CH_R) continue;
-      ch.blocked = true;
-      if (d2 > 1e-8) { const d = Math.sqrt(d2), k = (CH_R - d) / d; ch.pos.x += dx * k; ch.pos.z += dz * k; }
-      else {
-        const pen = [ch.pos.x - c.minX, c.maxX - ch.pos.x, ch.pos.z - c.minZ, c.maxZ - ch.pos.z];
-        const i = pen.indexOf(Math.min(...pen));
-        if (i === 0) ch.pos.x = c.minX - CH_R; else if (i === 1) ch.pos.x = c.maxX + CH_R; else if (i === 2) ch.pos.z = c.minZ - CH_R; else ch.pos.z = c.maxZ + CH_R;
-      }
+      if (c.type !== 'box' || c.passable || !c.alive) continue;
+      // rocher bombé : on enjambe ses bords bas, on bute sur sa partie haute
+      if (oldY + CH_H <= c.minY || oldY + (c.ell && c.ell.dome ? Math.min(stepUp, 0.32) : stepUp) >= colTop(c, ch.pos.x, ch.pos.z)) continue; // pente de rocher trop raide : on bute
+      if (!colPush(c, ch.pos.x, ch.pos.z, CH_R)) continue;
+      ch.blocked = true; ch.pos.x += _push.x; ch.pos.z += _push.z;
     }
   }
   const rr = Math.hypot(ch.pos.x, ch.pos.z);
@@ -2670,7 +2739,9 @@ function physics(ch, dt) {
     if (!c.alive) continue;
     if (ch.pos.x < c.minX - tol || ch.pos.x > c.maxX + tol || ch.pos.z < c.minZ - tol || ch.pos.z > c.maxZ + tol) continue;
     if (c.type === 'box') {
-      if (c.maxY <= oldY + stepUp && c.maxY > ground) { ground = c.maxY; onTerrain = false; gcol = c; }
+      if ((c.ob || c.ell) && !colOver(c, ch.pos.x, ch.pos.z, c.ell ? 0.04 : tol)) continue;
+      const top = colTop(c, ch.pos.x, ch.pos.z);
+      if (top <= oldY + stepUp && top > ground) { ground = top; onTerrain = false; gcol = c; }
       else if (ch.vel.y > 0 && oldY + CH_H <= c.minY + 0.15 && ch.pos.y + CH_H > c.minY) { ch.pos.y = c.minY - CH_H; ch.vel.y = 0; }
     } else if (c.type === 'ramp' || c.type === 'cone') {
       if (ch.pos.x < c.minX || ch.pos.x > c.maxX || ch.pos.z < c.minZ || ch.pos.z > c.maxZ) continue;
@@ -5068,6 +5139,22 @@ function makeVehicleMesh(kind, color) {
     addBox(body, 2.05, 0.2, 0.3, 0, 0.55, -2.05, matC(0x222228)); addBox(body, 2.05, 0.2, 0.3, 0, 0.55, 2.05, matC(0x222228));
     addBox(body, 0.4, 0.18, 0.08, -0.65, 0.85, -2.02, matC(0xfff6c8, { emissive: 0xfff0a0, emissiveIntensity: 0.8 })); addBox(body, 0.4, 0.18, 0.08, 0.65, 0.85, -2.02, matC(0xfff6c8, { emissive: 0xfff0a0, emissiveIntensity: 0.8 }));
     addBox(body, 0.4, 0.15, 0.08, -0.65, 0.85, 2.02, matC(0xff3030, { emissive: 0xaa0000, emissiveIntensity: 0.6 })); addBox(body, 0.4, 0.15, 0.08, 0.65, 0.85, 2.02, matC(0xff3030, { emissive: 0xaa0000, emissiveIntensity: 0.6 }));
+    // CHASSE-NEIGE : lame jaune en trois pans (moule courbe), bord d'attaque en
+    // caoutchouc, bandes de danger, bras de poussée vers le pare-chocs, gyrophare
+    {
+      const plowM = matC(0xffb300, { metalness: 0.3, roughness: 0.45 }), dark = matC(0x23262b, { metalness: 0.4, roughness: 0.6 }), stripe = matC(0x16181c);
+      const blade = new THREE.Group(); blade.position.set(0, 0, -2.55); body.add(blade);
+      for (const [x, ry, w] of [[0, 0, 1.15], [-0.93, -0.42, 0.78], [0.93, 0.42, 0.78]]) {
+        const pan = new THREE.Group(); pan.position.set(x, 0, Math.abs(x) * 0.18); pan.rotation.y = ry; blade.add(pan);
+        addBox(pan, w, 0.36, 0.08, 0, 0.42, 0.02, plowM).rotation.x = 0.28;   // bas du moule (rentré)
+        addBox(pan, w, 0.38, 0.08, 0, 0.78, -0.03, plowM).rotation.x = -0.32; // haut, recourbé vers l'avant
+        addBox(pan, w, 0.08, 0.12, 0, 0.2, 0.06, stripe);                     // lame d'usure caoutchouc
+        for (let k = -1; k <= 1; k++) addBox(pan, 0.09, 0.3, 0.02, k * w * 0.32, 0.8, -0.08, stripe).rotation.set(-0.32, 0, 0.6);
+      }
+      for (const x of [-0.55, 0.55]) { addBox(body, 0.12, 0.12, 0.62, x, 0.55, -2.28, dark); addBox(body, 0.2, 0.26, 0.1, x, 0.56, -2.08, dark); }
+      addBox(body, 1.3, 0.1, 0.1, 0, 0.62, -2.45, dark); // traverse
+      addBox(body, 0.34, 0.16, 0.24, 0, 1.92, 0.1, matC(0xff8a00, { emissive: 0xff6a00, emissiveIntensity: 1.2 })); // gyrophare
+    }
     for (const [x, z] of [[-1, -1.3], [1, -1.3], [-1, 1.3], [1, 1.3]]) { const w = new THREE.Mesh(wheelGeo, matC(0x1d1d22)); w.position.set(x, 0.42, z); w.castShadow = true; g.add(w); wheels.push(w); }
   } else {
     const hull = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.7, 4.2, 6, 1), matC(color, { roughness: 0.5 }));
@@ -5090,11 +5177,15 @@ function spawnVehicle(kind, x, z, yaw, color = null) {
   placeVehicleMesh(v, 0);
   vehicles.push(v); return v;
 }
+// volume du véhicule : boîte orientée (la voiture avec son chasse-neige déborde de 0,5 m à l'avant)
+function vehOB(v, x = v.pos.x, z = v.pos.z, yaw = v.yaw) {
+  const car = v.kind === 'car', c = Math.cos(yaw), s = Math.sin(yaw), off = car ? 0.22 : 0;
+  return { x: x - s * off, z: z - c * off, c, s, hx: car ? 1.12 : 1.2, hz: car ? 2.45 : 2.2 };
+}
 function vehBox(v) {
-  const hx = v.kind === 'car' ? 1.1 : 1.2, hz = 2.2;
-  const c = Math.abs(Math.cos(v.yaw)), s = Math.abs(Math.sin(v.yaw));
-  const rx = hx * c + hz * s, rz = hx * s + hz * c;
-  return { type: 'box', minX: v.pos.x - rx, maxX: v.pos.x + rx, minZ: v.pos.z - rz, maxZ: v.pos.z + rz, minY: v.pos.y, maxY: v.pos.y + (v.kind === 'car' ? 1.85 : 1.5) };
+  const o = vehOB(v), ac = Math.abs(o.c), as = Math.abs(o.s);
+  const rx = o.hx * ac + o.hz * as, rz = o.hx * as + o.hz * ac;
+  return { type: 'box', minX: o.x - rx, maxX: o.x + rx, minZ: o.z - rz, maxZ: o.z + rz, minY: v.pos.y, maxY: v.pos.y + (v.kind === 'car' ? 1.85 : 1.5), ob: o };
 }
 function updateVehicleHUD() {
   const v = player && player.alive && player.mode === 'drive' && player.vehicle;
@@ -5195,26 +5286,43 @@ function driveVehicle(p, dt) {
   let ok = Math.hypot(nx, nz) < WORLD_R;
   if (car && h < -0.7) { ok = false; }
   if (!car && h > -0.25) { v.speed *= 1 - Math.min(1, dt * 3); if (h > 0.6) ok = false; }
+  let smashed = 0;
+  v.floorY = h;
   if (ok) {
     removeCollider(v.col);
-    const nextBox = vehBox(v), dx = nx - v.pos.x, dz = nz - v.pos.z;
-    nextBox.minX += dx; nextBox.maxX += dx; nextBox.minZ += dz; nextBox.maxZ += dz;
-    queryCols(nx, nz, 3.2, tmpCols);
+    const nb = vehOB(v, nx, nz);
+    let gy = car ? h : -0.35;
+    // une voiture monte sur les rebords bas (socle de maison, perron, dalle) au lieu d'y buter
+    queryCols(nb.x, nb.z, 4, tmpCols);
+    if (car) for (const c of tmpCols) if (c.alive && c.type === 'box' && !c.passable && c.vehicle !== v && c.maxY > gy && c.maxY <= gy + 0.75 && colOver(c, nx, nz, 0.3)) gy = c.maxY;
+    // CHASSE-NEIGE : lancée à plus de 4 m/s, la voiture rase d'un coup tout ce qui
+    // se détruit (murs de maisons, portes, constructions, arbres, cactus) et
+    // continue sa route en ralentissant un peu. Le reste (rochers, coffres-forts,
+    // socles, mobilier, autres véhicules) l'arrête.
+    const plow = car && Math.abs(v.speed) > 4;
     for (const c of tmpCols) {
-      if (c.type !== 'box' || c.vehicle === v) continue;
-      if (nextBox.maxX < c.minX || nextBox.minX > c.maxX || nextBox.maxZ < c.minZ || nextBox.minZ > c.maxZ) continue;
-      const gy = car ? h : -0.35;
-      if (c.maxY < gy + 0.7 || c.minY > gy + 1.6) continue;
-      if (c.tree && c.tree.alive && Math.abs(v.speed) > 3) { c.tree.hp = 1; harvestTree(c.tree, p, false); v.speed *= 0.6; shake = 0.4; continue; }
+      if (!c.alive || c.vehicle === v || c.passable) continue;
+      const st = c.parent || c;
+      if (c.type !== 'box' && !(plow && st.mesh && st.mesh.userData.struct)) continue;
+      if (c.maxY <= gy + 0.75 || c.minY > gy + 1.6) continue;
+      if (!obbHits(nb, c)) continue;
+      if (c.tree && c.tree.alive && Math.abs(v.speed) > 3) { c.tree.hp = 1; harvestTree(c.tree, p, false); v.speed *= 0.75; shake = Math.max(shake, 0.4); continue; }
+      if (plow && st.alive && !st.indestructible && (st.door || (st.mesh && st.mesh.userData.struct))) { damageStruct(st, (st.hp || 0) + 1e5, p); smashed++; continue; } // murs, portes, constructions
+      if (plow && c.furn) { smashFurn(c.furn); smashed++; continue; } // mobilier des maisons
+      if (c.type !== 'box') continue;
       ok = false; v.blockedBy = c;
-      if (Math.abs(v.speed) > 12) {
-        if (c.mesh && c.mesh.userData.struct && !c.indestructible) damageStruct(c.mesh.userData.struct, Math.abs(v.speed) * 8, p);
-        shake = 0.8; sfx('break', 0.5);
-      }
+      if (Math.abs(v.speed) > 12) { shake = 0.8; sfx('break', 0.5); }
       break;
     }
+    if (car) v.floorY = gy;
   }
-  if (ok) { v.pos.x = nx; v.pos.z = nz; v.pos.y = car ? h : -0.35; }
+  if (smashed) {
+    v.speed *= Math.pow(0.9, smashed); shake = Math.max(shake, 0.55);
+    sfx('break', 0.9); camKick(0.02);
+    const fxp = _v1.set(v.pos.x - Math.sin(v.yaw) * 2.7, v.pos.y + 0.8, v.pos.z - Math.cos(v.yaw) * 2.7);
+    burst(fxp, 0xd8c8a8, 14, 6, 0.3, 1, 0.9);
+  }
+  if (ok) { v.pos.x = nx; v.pos.z = nz; v.pos.y = car ? lerp(v.pos.y, v.floorY ?? h, v.floorY > v.pos.y ? 0.5 : 1) : -0.35; }
   else { const impact = Math.abs(v.speed); v.speed *= -0.25; if (impact > 7) damageVehicle(v, (impact - 7) * 5, p); }
   removeCollider(v.col);
   v.col = addCollider(vehBox(v)); v.col.vehicle = v;
@@ -5222,7 +5330,7 @@ function driveVehicle(p, dt) {
   // run over opponents
   if (Math.abs(v.speed) > 9) for (const c of chars) {
     if (c === p || !c.alive || c.mode !== 'ground' || (c.team !== undefined && c.team === p.team)) continue;
-    if (Math.abs(c.pos.x - v.pos.x) < 2 && Math.abs(c.pos.z - v.pos.z) < 2 && Math.abs(c.pos.y - v.pos.y) < 2) { damageChar(c, Math.abs(v.speed) * 2.4, p, false, car ? 'Voiture' : 'Bateau'); c.vel.set(-Math.sin(v.yaw) * v.speed, 8, -Math.cos(v.yaw) * v.speed); }
+    if (Math.abs(c.pos.y - v.pos.y) < 2 && colOver(v.col, c.pos.x, c.pos.z, CH_R + 0.25)) { damageChar(c, Math.abs(v.speed) * 2.4, p, false, car ? 'Voiture' : 'Bateau'); c.vel.set(-Math.sin(v.yaw) * v.speed, 8, -Math.cos(v.yaw) * v.speed); }
   }
   placeVehicleMesh(v, dt);
   p.pos.copy(v.pos).y += 0.6; p.vel.set(0, 0, 0); p.grounded = true;
@@ -10808,7 +10916,7 @@ window.render_game_to_text = () => JSON.stringify({
   alive: chars.filter((c) => c.alive && !c.hench).length, storm: { phase: storm.phase, r: Math.round(storm.r), stage: storm.stage }, builds: builds.size,
 });
 window.__game = { rocks, clouds, get play() { return play; }, fx, flora, grass, doors, structs, rebuildHouse, towers, outline,
-  ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, colsAt: (x, z, r) => { const o = []; queryCols(x, z, r, o); return o.filter((c) => c.alive !== false).map((c) => ({ kind: c.kind, type: c.type, minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, minY: c.minY, maxY: c.maxY, passable: !!c.passable })); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
+  ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, colsRaw: (x, z, r) => queryCols(x, z, r, []).filter((c) => c.alive !== false), exitVehicle, colsAt: (x, z, r) => { const o = []; queryCols(x, z, r, o); return o.filter((c) => c.alive !== false).map((c) => ({ kind: c.kind, type: c.type, minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, minY: c.minY, maxY: c.maxY, passable: !!c.passable })); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
   PHASES, stormDamageFor, get playerTotal() { return PLAYER_TOTAL; }, propCols, binds: BIND, settings: SET, get busEnded() { return bus.ended; }, matGain, matFlights: () => matFlights.length, pickTrailPool, goDown, reviveChar, canGoDown, ping, pingAhead, get marker() { return marker; },
   // capture libre (QA visuelle) : rendu depuis un point de vue arbitraire
   FEEL, SET, SND, UI, beginTop1, showElimCard, pickToast, uiShieldBreak, bulletImpact, updateFeel, bulletWhiz, audioInfo, sfx,
