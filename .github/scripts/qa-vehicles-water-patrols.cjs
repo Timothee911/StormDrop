@@ -27,7 +27,7 @@ const puppeteer = require('puppeteer');
       g.player.pos.set(0, 9.05, 30); g.player.mode = 'ground'; g.player.grounded = true;
       return all;
     });
-    check('22 circuits spatialement différents (5 boss et 17 Ombres)', routes.length === 22 && new Set(routes.map(r => r.route)).size === 22, routes.map(r => r.id));
+    check('24 circuits spatialement différents (5 boss et 19 Ombres)', routes.length === 24 && new Set(routes.map(r => r.route)).size === 24, routes.map(r => r.id));
     check('chaque circuit possède au moins trois points', routes.every(r => r.points >= 3));
     const patrol = await page.evaluate(() => {
       const g = window.__game, agents = g.chars.filter(c => c.hench);
