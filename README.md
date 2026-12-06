@@ -126,6 +126,15 @@ Refaite pour se rapprocher de la Grotte du Chapitre 2 Saison 2 :
   - passage nage, pataugeage, terre ferme ;
   - flocons et empreintes dans la neige.
 
+## Physique des objets et réinitialisation d'édition
+
+- **Débris solides** : tout ce qui se casse éclate en morceaux qui volent, tournent, rebondissent sur le sol et contre les murs, glissent, se posent puis s'effacent au bout de quelques secondes. Ça vaut pour les murs, les portes, les constructions, les meubles, les arbres (bûches et branchages), les rochers et les voitures détruites (tôles arrachées). Ils partent dans le sens du choc : devant la lame du chasse-neige, ou dans le souffle d'une explosion. Tous les débris sont dessinés en un seul appel de rendu.
+- **Effondrement** : après chaque destruction, les pièces voisines vérifient qu'elles tiennent encore au sol par une chaîne de pièces (sol, socle, pilier ou appui indestructible). Ce qui ne tient plus s'écroule en débris, du bas vers le haut : sol suspendu, étage d'une maison défoncée, tour de construction dont on casse la base.
+- **Butin physique** : les objets au sol rebondissent, glissent et freinent, dévalent les pentes raides et butent sur les murs au lieu de les traverser.
+- **Souffle et chocs** : les explosions projettent butin et débris. Une voiture pousse devant elle ce qui traîne au sol.
+- **Touche « Réinitialiser une pièce éditée »** (<kbd>Y</kbd> par défaut, modifiable dans les réglages) : la pièce construite visée, ou celle en cours d'édition, retrouve sa forme pleine d'un coup. Sur mobile, c'est le bouton RÉINIT. en mode édition.
+- **Test dédié** (`qa-physics`) : sol qui tient sur un mur puis s'écroule, débris posés et jamais sous le terrain, butin qui ne traverse pas un mur, souffle d'explosion, réinitialisation d'une pièce éditée.
+
 ## Voitures chasse-neige et collisions à la vraie forme
 
 - **Chasse-neige** : chaque voiture porte une lame jaune à l'avant (trois pans recourbés, bandes de danger, bras de poussée, gyrophare). Lancée à plus de 4 m/s, elle rase d'un seul coup tout ce qui se détruit : murs de maisons, portes, constructions des joueurs, meubles (lit compris), arbres et cactus. Elle continue sa route en ralentissant un peu à chaque choc. Les rochers, les coffres-forts, les socles et les murs indestructibles l'arrêtent toujours.

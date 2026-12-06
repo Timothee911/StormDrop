@@ -1725,6 +1725,7 @@ function destroyDoor(d) {
   scene.remove(d.group);
   removeTarget(d.panel);
   burst(_v1.set(d.hx, d.ly + 1.2, d.hz), 0x8a5a30, 14, 6, 0.3, 1, 0.9);
+  debrisFromBox(Object.assign({ mat: 'wood' }, { minX: d.col.minX, maxX: d.col.maxX, minY: d.col.minY, maxY: d.col.maxY, minZ: d.col.minZ, maxZ: d.col.maxZ }), collapseImp);
   sfxAt('break', _v1.set(d.hx, d.ly + 1.2, d.hz), 0.7);
 }
 function toggleDoor(d) {
@@ -1931,6 +1932,7 @@ function smashFurn(set) {
   const c0 = set.cols[0];
   for (const c of set.cols) removePropCol(c);
   if (c0) { const p = _v1.set((c0.minX + c0.maxX) / 2, c0.minY + 0.5, (c0.minZ + c0.maxZ) / 2); burst(p, 0xb08a5a, 12, 6, 0.22, 1, 0.8); sfxAt('break', p, 0.5); }
+  for (const c of set.cols) debrisFromBox(Object.assign({ mat: 'furn' }, { minX: c.minX, maxX: c.maxX, minY: c.minY, maxY: c.maxY, minZ: c.minZ, maxZ: c.maxZ }), collapseImp);
 }
 function removePropCol(c) {
   if (!c) return;
@@ -2864,6 +2866,162 @@ function updateParticles(dt) {
   pIM.instanceMatrix.needsUpdate = true;
 }
 const fx = createFX(scene, camera, { low: LOWQ });
+// =====================================================================
+// PHYSIQUE DES OBJETS
+//  • DÉBRIS : tout ce qui se casse (murs, portes, constructions, meubles,
+//    arbres, rochers, voitures) éclate en morceaux solides qui volent, tournent,
+//    rebondissent sur le sol et les murs, glissent puis se posent et s'effacent ;
+//  • EFFONDREMENT : une construction ou un étage qui ne touche plus le sol (ni
+//    un appui indestructible) s'écroule en débris, du bas vers le haut ;
+//  • IMPULSIONS : explosions et voitures projettent débris et objets au sol.
+// Les débris vivent dans une seule InstancedMesh (un appel de rendu).
+// =====================================================================
+const DEB_N = LOWQ ? 140 : 320, DEB_LIFE = 7;
+const debIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), DEB_N);
+debIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); debIM.frustumCulled = false; debIM.castShadow = !LOWQ; debIM.receiveShadow = true;
+const debris = [];
+for (let i = 0; i < DEB_N; i++) { debris.push({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), s: new THREE.Vector3(), r: 0.2, life: 0, rest: 0 }); debIM.setMatrixAt(i, ZERO_M); }
+debIM.setColorAt(0, new THREE.Color()); scene.add(debIM);
+let debNext = 0, debAwake = 0;
+const _dq2 = new THREE.Quaternion(), _dax = new THREE.Vector3(), _dS = new THREE.Vector3(), _dN = new THREE.Vector3(), _dI = new THREE.Vector3(), _dCol = new THREE.Color(), _dCols = [];
+// fait éclater une boîte (centre, demi-tailles) en n morceaux ; imp = vitesse héritée (choc, voiture, souffle)
+function spawnDebris(cx, cy, cz, hx, hy, hz, color, n, imp, spread = 3) {
+  if (!fx.near(_dN.set(cx, cy, cz), LOWQ ? 70 : 120)) return; // trop loin pour être vu : pas de débris
+  const big = Math.max(hx, hy, hz);
+  for (let k = 0; k < n; k++) {
+    const i = debNext, d = debris[i]; debNext = (debNext + 1) % DEB_N;
+    d.on = true; d.life = DEB_LIFE * (0.75 + MR() * 0.5); d.rest = 0;
+    d.p.set(cx + (MR() * 2 - 1) * hx * 0.85, cy + (MR() * 2 - 1) * hy * 0.85, cz + (MR() * 2 - 1) * hz * 0.85);
+    // morceau : planche, moellon ou éclat, proportionné à la pièce cassée
+    const m = clamp(big * 0.32, 0.18, 0.75);
+    d.s.set(m * (0.5 + MR() * 0.9), m * (0.25 + MR() * 0.5), m * (0.4 + MR() * 0.8));
+    d.r = Math.min(d.s.x, d.s.y, d.s.z) * 0.5 + 0.04;
+    d.v.set((MR() - 0.5) * spread, MR() * spread * 0.8 + 1, (MR() - 0.5) * spread);
+    if (imp) d.v.addScaledVector(imp, 0.6 + MR() * 0.6);
+    d.q.setFromEuler(_de.set(MR() * 6.28, MR() * 6.28, MR() * 6.28));
+    d.w.set((MR() - 0.5) * 12, (MR() - 0.5) * 12, (MR() - 0.5) * 12);
+    _dCol.set(color).multiplyScalar(0.8 + MR() * 0.35); debIM.setColorAt(i, _dCol);
+  }
+  debIM.instanceColor.needsUpdate = true;
+}
+// souffle / choc : pousse débris et butin dans un rayon
+function physImpulse(p, radius, strength, dir = null) {
+  const r2 = radius * radius;
+  for (const d of debris) {
+    if (!d.on) continue;
+    const dx = d.p.x - p.x, dy = d.p.y - p.y, dz = d.p.z - p.z, q = dx * dx + dy * dy + dz * dz; if (q > r2) continue;
+    const k = strength * (1 - Math.sqrt(q) / radius), l = Math.sqrt(q) || 1;
+    if (dir) d.v.addScaledVector(dir, k); else d.v.add(_dS.set(dx / l * k, k * 0.6 + 2, dz / l * k));
+    d.w.multiplyScalar(1.5); d.rest = 0;
+  }
+  for (const L of loot) {
+    if (!L.alive) continue;
+    const dx = L.pos.x - p.x, dz = L.pos.z - p.z, q = dx * dx + dz * dz; if (q > r2 || Math.abs(L.pos.y - p.y) > radius) continue;
+    const k = strength * 0.6 * (1 - Math.sqrt(q) / radius), l = Math.sqrt(q) || 1;
+    if (dir) L.vel.addScaledVector(dir, k * 0.8).y += k * 0.3; else L.vel.add(_dS.set(dx / l * k, k * 0.5 + 1.5, dz / l * k));
+  }
+}
+function updateDebris(dt) {
+  if (dt <= 0) return;
+  debAwake = 0;
+  let dirty = false;
+  for (let i = 0; i < DEB_N; i++) {
+    const d = debris[i]; if (!d.on) continue;
+    d.life -= dt;
+    if (d.life <= 0) { d.on = false; debIM.setMatrixAt(i, ZERO_M); dirty = true; continue; }
+    const fade = Math.min(1, d.life / 0.8); // les derniers instants : le morceau rapetisse et disparaît
+    if (d.rest > 0.4 && fade >= 1) continue; // posé : plus rien à calculer
+    if (!(d.rest > 0.4)) debAwake++; dirty = true;
+    d.v.y -= 22 * dt;
+    d.p.addScaledVector(d.v, dt);
+    // sol : terrain (sauf sous la Grotte) ou dessus d'une boîte solide
+    let gy = underGrotto(d.p.x, d.p.z, d.p.y) ? -1e9 : terrainH(d.p.x, d.p.z);
+    queryCols(d.p.x, d.p.z, 0.6, _dCols);
+    for (const c of _dCols) {
+      if (!c.alive || c.passable || c.type !== 'box') continue;
+      const top = colTop(c, d.p.x, d.p.z);
+      if (d.p.y - d.r > top - 0.35 && colOver(c, d.p.x, d.p.z, 0)) { if (top > gy) gy = top; continue; }
+      // murs : le morceau rebondit dessus au lieu de les traverser
+      if (d.p.y + d.r > c.minY && d.p.y - d.r < top && colPush(c, d.p.x, d.p.z, d.r)) {
+        d.p.x += _push.x; d.p.z += _push.z;
+        const l = Math.hypot(_push.x, _push.z) || 1, nx = _push.x / l, nz = _push.z / l, vn = d.v.x * nx + d.v.z * nz;
+        if (vn < 0) { d.v.x -= 1.4 * vn * nx; d.v.z -= 1.4 * vn * nz; d.w.multiplyScalar(0.7); }
+      }
+    }
+    if (d.p.y - d.r <= gy) {
+      d.p.y = gy + d.r;
+      if (d.v.y < -2.5) { d.v.y *= -0.32; d.v.x *= 0.7; d.v.z *= 0.7; d.w.multiplyScalar(0.6); } // rebond
+      else { d.v.y = 0; d.v.x *= Math.max(0, 1 - dt * 7); d.v.z *= Math.max(0, 1 - dt * 7); d.w.multiplyScalar(Math.max(0, 1 - dt * 8)); } // glisse puis s'arrête
+      if (d.v.x * d.v.x + d.v.z * d.v.z < 0.04 && d.v.y > -2.5 && d.w.lengthSq() < 0.2) { d.rest += dt; if (d.rest > 0.4) { d.v.set(0, 0, 0); d.w.set(0, 0, 0); } } else d.rest = 0;
+    }
+    const wl = d.w.length();
+    if (wl > 1e-3) { _dq2.setFromAxisAngle(_dax.copy(d.w).divideScalar(wl), wl * dt); d.q.premultiply(_dq2); }
+    _dm.compose(d.p, d.q, _dS.copy(d.s).multiplyScalar(fade)); debIM.setMatrixAt(i, _dm);
+  }
+  if (dirty) debIM.instanceMatrix.needsUpdate = true;
+}
+// couleur d'un morceau selon la pièce cassée
+function debColor(col) {
+  const m = col.mesh && !Array.isArray(col.mesh.material) && col.mesh.material && col.mesh.material.color;
+  if (m && col.kind === 'house') return m.getHex();
+  return col.mat === 'wood' ? 0xb07a45 : col.mat === 'stone' ? 0x9aa3ad : col.mat === 'metal' ? 0x8fa6bf : 0xa89070;
+}
+function debrisFromBox(col, imp) {
+  const hx = (col.maxX - col.minX) / 2, hy = (col.maxY - col.minY) / 2, hz = (col.maxZ - col.minZ) / 2;
+  const area = Math.max(hx * hy, hx * hz, hy * hz) * 4;
+  spawnDebris((col.minX + col.maxX) / 2, (col.minY + col.maxY) / 2, (col.minZ + col.maxZ) / 2, hx, hy, hz, debColor(col), clamp(Math.round(area / 1.4), 3, LOWQ ? 6 : 12), imp);
+}
+// EFFONDREMENT : après chaque destruction, on vérifie au calme (frame suivante,
+// pour ne jamais lancer de requête de grille au milieu d'une autre) que les pièces
+// voisines tiennent encore au sol par une chaîne de pièces
+const collapseQ = [];
+let collapseImp = null;
+const isPiece = (c) => c.alive && !c.indestructible && c.mesh && c.mesh.userData.struct === c && (c.kind === 'build' || c.kind === 'house') && !c.barrel && !c.door;
+const touch = (a, b, e = 0.14) => a.minX <= b.maxX + e && a.maxX >= b.minX - e && a.minZ <= b.maxZ + e && a.maxZ >= b.minZ - e && a.minY <= b.maxY + e && a.maxY >= b.minY - e;
+function grounded(c) {
+  const cx = (c.minX + c.maxX) / 2, cz = (c.minZ + c.maxZ) / 2;
+  for (const [x, z] of [[cx, cz], [c.minX, c.minZ], [c.maxX, c.maxZ], [c.minX, c.maxZ], [c.maxX, c.minZ]]) if (c.minY <= terrainH(x, z) + 0.3 && !inGrotto(x, z)) return true;
+  return false;
+}
+function processCollapse() {
+  let budget = 6; // vérifications par frame
+  while (collapseQ.length && budget-- > 0) {
+    const src = collapseQ.shift();
+    const near = queryCols((src.minX + src.maxX) / 2, (src.minZ + src.maxZ) / 2, Math.max(src.maxX - src.minX, src.maxZ - src.minZ) / 2 + 1, []);
+    const seen = new Set();
+    for (const n of near) {
+      if (!isPiece(n) || seen.has(n) || !touch(n, src)) continue;
+      // composante de pièces reliées à n : soutenue si l'une touche le sol ou un appui solide
+      const comp = [n], set = new Set(comp); let held = false;
+      for (let i = 0; i < comp.length && !held; i++) {
+        const c = comp[i];
+        if (comp.length > 260) { held = true; break; } // grand bâtiment : on considère qu'il tient
+        if (grounded(c)) { held = true; break; }
+        for (const o of queryCols((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2, Math.max(c.maxX - c.minX, c.maxZ - c.minZ) / 2 + 0.5, [])) {
+          if (o === c || !o.alive || o.passable || o.vehicle || o.tree || !touch(c, o)) continue;
+          if (isPiece(o)) { if (!set.has(o)) { set.add(o); comp.push(o); } continue; }
+          // appui solide (socle, pilier indestructible, rocher…) sous ou à côté de la pièce
+          if ((o.type === 'box' || o.type === 'ramp') && o.minY < c.minY + 0.25) { held = true; break; }
+        }
+      }
+      for (const c of comp) seen.add(c);
+      if (held) continue;
+      // la composante tombe : du bas vers le haut, chaque pièce éclate en débris
+      comp.sort((a, b) => a.minY - b.minY);
+      const y0 = comp[0].minY;
+      comp.forEach((c) => { c.collapseT = 0.05 + (c.minY - y0) * 0.04 + MR() * 0.05; collapsing.push(c); });
+    }
+  }
+  for (let i = collapsing.length - 1; i >= 0; i--) {
+    const c = collapsing[i]; c.collapseT -= 1 / 60;
+    if (c.collapseT > 0) continue;
+    collapsing.splice(i, 1);
+    if (c.alive) { c.falling = true; destroyStruct(c); }
+  }
+  for (const [H, ks] of rebuildLater) for (const k of ks) rebuildHouse(H, k);
+  rebuildLater.clear();
+}
+const collapsing = [], rebuildLater = new Map();
 let play = null; // mécaniques de jeu (play.js), créées quand l'île est prête
 let missions = null; // missions de partie (missions.js)
 const tracers = [];
@@ -3016,13 +3174,16 @@ function destroyStruct(col) {
   if (col.door) { destroyDoor(col.door); return; } // porte cassée : elle tombe et ne bloque plus
   if (editing && editing.col === col) cancelEdit();
   if (col.subs) { for (const sc of col.subs) removeCollider(sc); col.alive = false; } else removeCollider(col);
-  if (col.house) rebuildHouse(col.house, col.chunk);
+  if (col.house) { if (col.falling) { let k = rebuildLater.get(col.house); if (!k) rebuildLater.set(col.house, k = new Set()); k.add(col.chunk); } else rebuildHouse(col.house, col.chunk); } // effondrement : un seul rebuild par étage
   scene.remove(col.mesh); removeTarget(col.mesh);
   if (col.hung) { for (const it of col.hung) flora.remove(it); col.hung = null; } // objets accrochés à ce mur
   if (col.deco) { if (Array.isArray(col.deco)) col.deco.forEach((d) => scene.remove(d)); else scene.remove(col.deco); }
   if (col.key) builds.delete(col.key);
   const color = col.barrel ? 0x8a1a10 : col.mat === 'wood' ? 0xc48a4a : col.mat === 'stone' ? 0x9aa3ad : 0x8fa6bf;
-  burst(col.mesh.position, color, 18, 7, 0.35, 1, 1.0);
+  burst(col.mesh.position, color, col.falling ? 6 : 18, 7, 0.35, 1, 1.0);
+  // morceaux solides + vérification de ce qui tenait sur cette pièce
+  if (!col.barrel) debrisFromBox(col, col.falling ? _dI.set(0, -3, 0) : collapseImp);
+  if (col.kind === 'build' || col.kind === 'house') collapseQ.push({ minX: col.minX, maxX: col.maxX, minY: col.minY, maxY: col.maxY, minZ: col.minZ, maxZ: col.maxZ });
   sfxAt('break', col.mesh.position, 0.8);
   if (fx.near(col.mesh.position, 110) && !col.barrel) fx.smoke(col.mesh.position.x, col.mesh.position.y, col.mesh.position.z, 10, { s: 1.5, spread: 1.3, up: 0.7, life: 1.3, hex: col.mat === 'wood' ? 0xc8a878 : 0xb4b0a8, a: 0.4 });
 }
@@ -3113,7 +3274,18 @@ function startEdit() {
   layoutEditGrid(hit.col.ptype); hit.col.mesh.add(editGrid);
   document.getElementById('crosshair').classList.add('build'); sfx('edit', 0.5);
   document.getElementById('editHint').style.display = 'block';
-  document.getElementById('editHint').innerHTML = IS_TOUCH ? 'ÉDITION · CHOISIR les cases · RÉINIT. pour repartir · VALIDER ou ANNULER' : `<b>ÉDITION</b> · clic gauche : sélectionner des cases/pans · clic droit : réinitialiser · <kbd>${keyLabel(BIND.edit)}</kbd> valider`;
+  document.getElementById('editHint').innerHTML = IS_TOUCH ? 'ÉDITION · CHOISIR les cases · RÉINIT. pour repartir · VALIDER ou ANNULER' : `<b>ÉDITION</b> · clic gauche : sélectionner des cases/pans · clic droit : tout effacer · <kbd>${keyLabel(BIND.editReset)}</kbd> réinitialiser la pièce · <kbd>${keyLabel(BIND.edit)}</kbd> valider`;
+}
+// RÉINITIALISER : la pièce visée (ou en cours d'édition) retrouve sa forme pleine d'un coup
+function resetEdit(target) {
+  if (!player || !player.alive || player.mode !== 'ground') return;
+  let col = target || (editing && editing.col);
+  if (!col) { const d = _v2; camera.getWorldDirection(d); const hit = castRay(camera.position, d, camDistNow + 6, player); col = hit && hit.type === 'struct' ? hit.col : null; }
+  if (!col || col.kind !== 'build' || !['wall', 'floor', 'cone'].includes(col.ptype)) { showCenter('', 'Vise une pièce construite pour la réinitialiser', 1.1); return; }
+  if (col.owner && col.owner !== player && !(col.owner.team === player.team)) { showCenter('', 'Tu ne peux réinitialiser que tes propres constructions', 1.1); return; }
+  if (editing) cancelEdit();
+  if (!col.editMask) { showCenter('', 'Cette pièce est déjà entière', 0.9); return; }
+  applyEdit(col, 0); sfx('editok', 0.6);
 }
 function cancelEdit() {
   if (!editing) return;
@@ -3791,7 +3963,7 @@ function touchInit() {
   });
   $t('tRotate').addEventListener('click', () => press(BIND.reload));
   $t('tMaterial').addEventListener('click', () => press(BIND.matCycle));
-  $t('tEditReset').addEventListener('click', () => { if (editing) { editing.mask = 0; editing.paint = null; sfx('click', .4); } });
+  $t('tEditReset').addEventListener('click', () => { if (editing) resetEdit(); });
   $t('tEditCancel').addEventListener('click', () => { cancelEdit(); touchSyncFn(); });
   // boutons de pièces de construction : gros boutons dédiés au pouce, visibles en mode CONS
   for (const b of ui.querySelectorAll('#tPieces .tp')) {
@@ -3965,6 +4137,7 @@ function onAction(code) {
   if (is('ramp')) { cancelEdit(); if (buildMode && buildPiece === 'ramp') buildRot = (buildRot + 1) % 4; buildPiece = 'ramp'; setBuildMode(true); }
   if (is('cone')) { cancelEdit(); buildPiece = 'cone'; setBuildMode(true); }
   if (is('edit')) startEdit();
+  if (is('editReset')) resetEdit();
   if (is('shoulder')) { shoulderSide = -shoulderSide; sfx('click', 0.4); }
   if (is('matCycle')) { const i = MAT_ORDER.indexOf(player.matSel); player.matSel = MAT_ORDER[(i + 1) % 3]; updateHUDStatic(); sfx('click', 0.6); }
   if (is('reload')) { if (buildMode && buildPiece === 'ramp') { buildRot = (buildRot + 1) % 4; sfx('click', 0.4); } else if (!buildMode) startReload(player); }
@@ -4096,6 +4269,8 @@ function explodeAt(p, dmg, radius, attacker, wname) {
     }
   }
   if (attacker && attacker.isPlayer && dmgDone > 0) { stats.damage += dmgDone; showHitmarker(false, false, false); }
+  physImpulse(p, radius * 2.2, 14); // souffle : butin et débris projetés
+  collapseImp = null;
   queryCols(p.x, p.z, radius, tmpCols);
   for (const c of tmpCols) {
     if (!c.alive || c.indestructible || c.type !== 'box' || !c.mesh) continue;
@@ -4372,6 +4547,9 @@ function harvestTree(t, ch, crit, from) {
     if (t.flora) flora.remove(t.flora);
     burst(_v1.set(t.x, t.y + 3, t.z), 0x4caf50, 22, 6, 0.4, 0.7, 1.2);
     sfxAt('break', _v1, 0.8);
+    const ts = t.s || 1; // bûches et branchages
+    spawnDebris(t.x, t.y + 1.6 * ts, t.z, 0.35 * ts, 1.5 * ts, 0.35 * ts, 0x6b4a2c, LOWQ ? 3 : 5, collapseImp, 2.5);
+    spawnDebris(t.x, t.y + 3.5 * ts, t.z, 1.2 * ts, 0.8 * ts, 1.2 * ts, 0x3f8f3a, LOWQ ? 3 : 6, collapseImp, 4);
   }
 }
 function harvestRock(r, ch, crit, from) {
@@ -4382,6 +4560,7 @@ function harvestRock(r, ch, crit, from) {
   if (r.hp <= 0) {
     r.alive = false; removeCollider(r.col); flora.remove(r.flora); rockIM.setMatrixAt(r.i, ZERO_M); rockIM.instanceMatrix.needsUpdate = true;
     burst(_v1.set(r.x, terrainH(r.x, r.z) + 1, r.z), 0x9aa3ad, 20, 6, 0.4, 1, 1.0); sfxAt('break', _v1, 0.8);
+    spawnDebris(r.x, terrainH(r.x, r.z) + r.s * 0.5, r.z, r.s * 0.8, r.s * 0.45, r.s * 0.65, 0x8d949c, LOWQ ? 5 : 10, collapseImp, 4);
   }
 }
 function damageChar(t, dmg, attacker, head, wname, silent) {
@@ -5218,6 +5397,7 @@ function damageVehicle(v, amount, attacker, point) {
     // Ne pas altérer un matériau partagé par d'autres voitures.
     v.body.traverse((m) => { if (m.isMesh && !m.userData.vehicleGlass) m.material = matC(0x41454a, { roughness: 0.95 }); });
     burst(v.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xff9b3d, 28, 7, 0.35, 1, 1.1);
+    spawnDebris(v.pos.x, v.pos.y + 0.9, v.pos.z, 0.9, 0.5, 1.8, 0x3a3e44, LOWQ ? 5 : 10, null, 6); // tôles arrachées
     sfxAt('break', v.pos, 0.9);
   }
   updateVehicleHUD();
@@ -5300,6 +5480,7 @@ function driveVehicle(p, dt) {
     // continue sa route en ralentissant un peu. Le reste (rochers, coffres-forts,
     // socles, mobilier, autres véhicules) l'arrête.
     const plow = car && Math.abs(v.speed) > 4;
+    collapseImp = _dI.set(-Math.sin(v.yaw) * v.speed * 0.7, 2.5, -Math.cos(v.yaw) * v.speed * 0.7); // les morceaux partent devant la lame
     for (const c of tmpCols) {
       if (!c.alive || c.vehicle === v || c.passable) continue;
       const st = c.parent || c;
@@ -5316,6 +5497,9 @@ function driveVehicle(p, dt) {
     }
     if (car) v.floorY = gy;
   }
+  collapseImp = null;
+  // la voiture pousse ce qui traîne au sol (butin, débris) devant elle
+  if (Math.abs(v.speed) > 2) { const fx2 = -Math.sin(v.yaw), fz2 = -Math.cos(v.yaw); physImpulse(_v3.set(v.pos.x + fx2 * 2.4, v.pos.y + 0.5, v.pos.z + fz2 * 2.4), 2.2, Math.abs(v.speed) * 0.5, _dN.set(fx2 * Math.sign(v.speed), 0.35, fz2 * Math.sign(v.speed))); }
   if (smashed) {
     v.speed *= Math.pow(0.9, smashed); shake = Math.max(shake, 0.55);
     sfx('break', 0.9); camKick(0.02);
@@ -10005,9 +10189,28 @@ function updateWorld(dt) {
     if (L.vel.lengthSq() > 0.01 || L.pos.y > lTh + 0.05 || lUnder) {
       L.vel.y -= 20 * dt; L.pos.addScaledVector(L.vel, dt);
       let gy = lUnder ? -1e9 : lTh;
-      queryCols(L.pos.x, L.pos.z, 0.5, tmpCols);
-      for (const c of tmpCols) if (c.type === 'box' && L.pos.x > c.minX && L.pos.x < c.maxX && L.pos.z > c.minZ && L.pos.z < c.maxZ && c.maxY <= L.pos.y + 0.5 && c.maxY > gy) gy = c.maxY;
-      if (L.pos.y <= gy) { L.pos.y = gy; L.vel.set(0, 0, 0); }
+      queryCols(L.pos.x, L.pos.z, 0.6, tmpCols);
+      for (const c of tmpCols) {
+        if (!c.alive || c.type !== 'box' || c.passable) continue;
+        const top = colTop(c, L.pos.x, L.pos.z);
+        if (top <= L.pos.y + 0.5 && colOver(c, L.pos.x, L.pos.z, 0)) { if (top > gy) gy = top; continue; }
+        // l'objet bute sur les murs et rebondit au lieu de les traverser
+        if (L.pos.y + 0.5 > c.minY && L.pos.y < top && colPush(c, L.pos.x, L.pos.z, 0.3)) {
+          L.pos.x += _push.x; L.pos.z += _push.z;
+          const l = Math.hypot(_push.x, _push.z) || 1, nx = _push.x / l, nz = _push.z / l, vn = L.vel.x * nx + L.vel.z * nz;
+          if (vn < 0) { L.vel.x -= 1.5 * vn * nx; L.vel.z -= 1.5 * vn * nz; }
+        }
+      }
+      if (L.pos.y <= gy) {
+        L.pos.y = gy;
+        if (L.vel.y < -3) { L.vel.y *= -0.35; L.vel.x *= 0.6; L.vel.z *= 0.6; } // rebond
+        else {
+          // au sol : glisse et freine ; sur une pente raide, il dévale doucement
+          L.vel.y = 0; L.vel.x *= Math.max(0, 1 - dt * 6); L.vel.z *= Math.max(0, 1 - dt * 6);
+          if (gy === lTh && !lUnder) { const gx = terrainH(L.pos.x + 0.5, L.pos.z) - terrainH(L.pos.x - 0.5, L.pos.z), gz = terrainH(L.pos.x, L.pos.z + 0.5) - terrainH(L.pos.x, L.pos.z - 0.5); if (gx * gx + gz * gz > 0.36) { L.vel.x -= gx * 6 * dt; L.vel.z -= gz * 6 * dt; } }
+          if (L.vel.lengthSq() < 0.02) L.vel.set(0, 0, 0);
+        }
+      }
     }
     L.model.rotation.y += dt * 1.4;
     L.model.position.y = 0.55 + Math.sin(L.t * 2.2) * 0.1;
@@ -10861,6 +11064,7 @@ function step(dt) {
   // dérive des nuages au vent (retour en boucle de l'autre côté du ciel)
   for (const c of clouds) { c.position.x += c.userData.wind * dt; if (c.position.x > 1180) c.position.x = -1180; }
   updateParticles(dt);
+  updateDebris(dt); processCollapse();
   updateDrops(dt);
   updateLightPool();
   updateWeak(dt);
@@ -10916,7 +11120,7 @@ window.render_game_to_text = () => JSON.stringify({
   alive: chars.filter((c) => c.alive && !c.hench).length, storm: { phase: storm.phase, r: Math.round(storm.r), stage: storm.stage }, builds: builds.size,
 });
 window.__game = { rocks, clouds, get play() { return play; }, fx, flora, grass, doors, structs, rebuildHouse, towers, outline,
-  ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, colsRaw: (x, z, r) => queryCols(x, z, r, []).filter((c) => c.alive !== false), exitVehicle, colsAt: (x, z, r) => { const o = []; queryCols(x, z, r, o); return o.filter((c) => c.alive !== false).map((c) => ({ kind: c.kind, type: c.type, minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, minY: c.minY, maxY: c.maxY, passable: !!c.passable })); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
+  ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, resetEdit, debris, explodeAt, get debrisAwake() { return debAwake; }, colsRaw: (x, z, r) => queryCols(x, z, r, []).filter((c) => c.alive !== false), exitVehicle, colsAt: (x, z, r) => { const o = []; queryCols(x, z, r, o); return o.filter((c) => c.alive !== false).map((c) => ({ kind: c.kind, type: c.type, minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, minY: c.minY, maxY: c.maxY, passable: !!c.passable })); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
   PHASES, stormDamageFor, get playerTotal() { return PLAYER_TOTAL; }, propCols, binds: BIND, settings: SET, get busEnded() { return bus.ended; }, matGain, matFlights: () => matFlights.length, pickTrailPool, goDown, reviveChar, canGoDown, ping, pingAhead, get marker() { return marker; },
   // capture libre (QA visuelle) : rendu depuis un point de vue arbitraire
   FEEL, SET, SND, UI, beginTop1, showElimCard, pickToast, uiShieldBreak, bulletImpact, updateFeel, bulletWhiz, audioInfo, sfx,
