@@ -1229,6 +1229,64 @@ function queryCols(x, z, r, out) {
   return out;
 }
 
+// FORMES EXACTES DES COLLIDERS. La grille travaille sur des boîtes alignées (AABB) ;
+// certains objets portent en plus leur vraie forme, utilisée pour bloquer et porter :
+//  c.ob  = { x, z, c, s, hx, hz }        boîte orientée (véhicules : plus de mur invisible en diagonale)
+//  c.ell = { x, z, rx, rz, base, dome }  cercle / ellipse (troncs, cactus, rochers ; dome = dessus bombé)
+function colTop(c, x, z) {
+  const e = c.ell;
+  if (!e || !e.dome) return c.maxY;
+  const u = (x - e.x) / e.rx, v = (z - e.z) / e.rz, q = Math.min(1, u * u + v * v);
+  return e.base + (c.maxY - e.base) * (0.25 + 0.75 * Math.sqrt(1 - q));
+}
+function colOver(c, x, z, tol) {
+  if (c.ob) { const o = c.ob, dx = x - o.x, dz = z - o.z; return Math.abs(dx * o.c - dz * o.s) <= o.hx + tol && Math.abs(dx * o.s + dz * o.c) <= o.hz + tol; }
+  if (c.ell) { const e = c.ell, u = (x - e.x) / (e.rx + tol), v = (z - e.z) / (e.rz + tol); return u * u + v * v <= 1; }
+  return x >= c.minX - tol && x <= c.maxX + tol && z >= c.minZ - tol && z <= c.maxZ + tol;
+}
+// cercle (x, z, r) contre la forme : true + _push = déplacement pour en sortir
+const _push = { x: 0, z: 0 };
+function colPush(c, x, z, r) {
+  let lx, lz, hx, hz, o = c.ob;
+  if (c.ell) {
+    const e = c.ell, ax = e.rx + r, az = e.rz + r, dx = x - e.x, dz = z - e.z, u = dx / ax, v = dz / az, q = u * u + v * v;
+    if (q >= 1) return false;
+    if (q < 1e-8) { _push.x = ax; _push.z = 0; return true; }
+    const k = 1 / Math.sqrt(q) - 1; _push.x = dx * k; _push.z = dz * k; return true;
+  }
+  if (o) { const dx = x - o.x, dz = z - o.z; lx = dx * o.c - dz * o.s; lz = dx * o.s + dz * o.c; hx = o.hx; hz = o.hz; }
+  else { lx = x - (c.minX + c.maxX) / 2; lz = z - (c.minZ + c.maxZ) / 2; hx = (c.maxX - c.minX) / 2; hz = (c.maxZ - c.minZ) / 2; }
+  const ex = lx - clamp(lx, -hx, hx), ez = lz - clamp(lz, -hz, hz), d2 = ex * ex + ez * ez;
+  if (d2 >= r * r) return false;
+  let mx = 0, mz = 0;
+  if (d2 > 1e-8) { const d = Math.sqrt(d2), k = (r - d) / d; mx = ex * k; mz = ez * k; }
+  else { // centre dans la boîte : on ressort par la face la plus proche
+    const p0 = lx + hx, p1 = hx - lx, p2 = lz + hz, p3 = hz - lz, m = Math.min(p0, p1, p2, p3);
+    if (m === p0) mx = -(p0 + r); else if (m === p1) mx = p1 + r; else if (m === p2) mz = -(p2 + r); else mz = p3 + r;
+  }
+  if (o) { _push.x = mx * o.c + mz * o.s; _push.z = -mx * o.s + mz * o.c; } else { _push.x = mx; _push.z = mz; }
+  return true;
+}
+// boîte orientée A contre un collider (boîte, boîte orientée ou ellipse) : test des axes séparateurs
+const _obB = { x: 0, z: 0, c: 1, s: 0, hx: 0, hz: 0 };
+function obbHits(A, c) {
+  if (c.ell) { // cercle moyen contre la boîte orientée
+    const e = c.ell, dx = e.x - A.x, dz = e.z - A.z, lx = dx * A.c - dz * A.s, lz = dx * A.s + dz * A.c;
+    const ex = lx - clamp(lx, -A.hx, A.hx), ez = lz - clamp(lz, -A.hz, A.hz), r = (e.rx + e.rz) / 2;
+    return ex * ex + ez * ez < r * r;
+  }
+  let B = c.ob;
+  if (!B) { B = _obB; B.x = (c.minX + c.maxX) / 2; B.z = (c.minZ + c.maxZ) / 2; B.hx = (c.maxX - c.minX) / 2; B.hz = (c.maxZ - c.minZ) / 2; B.c = 1; B.s = 0; }
+  const dx = B.x - A.x, dz = B.z - A.z;
+  // axes : droite (c, -s) et avant (s, c) de chaque boîte
+  for (const [nx, nz] of [[A.c, -A.s], [A.s, A.c], [B.c, -B.s], [B.s, B.c]]) {
+    const rA = A.hx * Math.abs(nx * A.c - nz * A.s) + A.hz * Math.abs(nx * A.s + nz * A.c);
+    const rB = B.hx * Math.abs(nx * B.c - nz * B.s) + B.hz * Math.abs(nx * B.s + nz * B.c);
+    if (Math.abs(nx * dx + nz * dz) >= rA + rB) return false;
+  }
+  return true;
+}
+
 // Raycast targets
 const rayTargets = [];
 function addTarget(m) { rayTargets.push(m); }
@@ -1417,7 +1475,7 @@ let trunkIM, leafIM, leafBallIM, rockIM, cactusIM;
       (pine ? leafIM : leafBallIM).setMatrixAt(i, dummy.matrix);
     }
     tree.col = addCollider({ type: 'box', minX: p.x - 0.5 * s, maxX: p.x + 0.5 * s, minZ: p.z - 0.5 * s, maxZ: p.z + 0.5 * s, minY: tree.y, maxY: tree.y + (T.can && !id.startsWith('pine') ? 5 : 3.2) * s });
-    tree.col.tree = tree;
+    tree.col.tree = tree; tree.col.ell = { x: p.x, z: p.z, rx: 0.42 * s, rz: 0.42 * s }; // tronc rond
     trees.push(tree);
   });
   for (const t of trees) t.ims = [trunkIM, leafIM, leafBallIM];
@@ -1436,7 +1494,7 @@ let trunkIM, leafIM, leafBallIM, rockIM, cactusIM;
     dummy.position.set(p.x, p.h - 0.1, p.z); dummy.rotation.set(0, rand(6.28), 0); dummy.scale.set(s, s, s); dummy.updateMatrix();
     cactusIM.setMatrixAt(i, dummy.matrix); cactusIM.setColorAt(i, lc.setHSL(0.3 + rand(0.04), 0.5, 0.33 + rand(0.08)));
     const c = { i, x: p.x, z: p.z, y: p.h, s, hp: 120, alive: true, ims: [cactusIM] };
-    c.col = addCollider({ type: 'box', minX: p.x - 0.5 * s, maxX: p.x + 0.5 * s, minZ: p.z - 0.5 * s, maxZ: p.z + 0.5 * s, minY: p.h, maxY: p.h + 3.4 * s }); c.col.tree = c;
+    c.col = addCollider({ type: 'box', minX: p.x - 0.5 * s, maxX: p.x + 0.5 * s, minZ: p.z - 0.5 * s, maxZ: p.z + 0.5 * s, minY: p.h, maxY: p.h + 3.4 * s }); c.col.tree = c; c.col.ell = { x: p.x, z: p.z, rx: 0.48 * s, rz: 0.48 * s };
     cacti.push(c);
   });
   if (!cpts.length) cactusIM.setMatrixAt(0, ZERO_M);
@@ -1465,7 +1523,7 @@ let trunkIM, leafIM, leafBallIM, rockIM, cactusIM;
     const v = (R() * 3) | 0, k = s / [1.5, 1.6, 1.7][v];
     rock.flora = flora.add('rock' + v, p.x, p.h - 0.12 * s, p.z, (R() < 0.5 ? 0 : Math.PI) + rand(-0.25, 0.25), k, k * 1.02, k * [0.95, 0.8, 0.68][v]);
     rock.col = addCollider({ type: 'box', minX: p.x - s, maxX: p.x + s, minZ: p.z - s * 0.8, maxZ: p.z + s * 0.8, minY: p.h - 1, maxY: p.h + s * 1.0 });
-    rock.col.rock = rock;
+    rock.col.rock = rock; rock.col.ell = { x: p.x, z: p.z, rx: s, rz: s * 0.8, base: p.h, dome: true }; // pierre bombée : bords enjambables
     rocks.push(rock);
   });
   rockIM.visible = false; rockIM.userData.rockIM = true; scene.add(rockIM); addTarget(rockIM);
@@ -1667,6 +1725,7 @@ function destroyDoor(d) {
   scene.remove(d.group);
   removeTarget(d.panel);
   burst(_v1.set(d.hx, d.ly + 1.2, d.hz), 0x8a5a30, 14, 6, 0.3, 1, 0.9);
+  debrisFromBox(Object.assign({ mat: 'wood' }, { minX: d.col.minX, maxX: d.col.maxX, minY: d.col.minY, maxY: d.col.maxY, minZ: d.col.minZ, maxZ: d.col.maxZ }), collapseImp);
   sfxAt('break', _v1.set(d.hx, d.ly + 1.2, d.hz), 0.7);
 }
 function toggleDoor(d) {
@@ -1817,8 +1876,10 @@ function furniture(cx, cz, y, w, d, skipCorner, accent, avoid, office) {
     if (avoid && avoid.some((a) => Math.hypot(a.x - x, a.z - z) < 2)) continue;
     let k = pick(kinds); for (let n = 0; n < 6 && used.has(k); n++) k = pick(kinds);
     used.add(k);
-    const put = (id, dx = 0, dy = 0, dz = 0, ry = 0, col = null) => flora.add(id, x + s * dx, y + dy, z + s * dz, ry + (s < 0 ? Math.PI : 0), 1, 1, 1, col === null ? null : _fc.setHex(col));
-    const solid = (dx, dz, hx, hz, h) => propBox(x + s * dx, y, z + s * dz, hx, hz, h);
+    // ensemble de meubles : modèles + colliders, pour pouvoir le briser d'un bloc (chasse-neige)
+    const set = { items: [], cols: [], house: curHouse, d0: curHouse ? curHouse.deco.length : 0 };
+    const put = (id, dx = 0, dy = 0, dz = 0, ry = 0, col = null) => { const it = flora.add(id, x + s * dx, y + dy, z + s * dz, ry + (s < 0 ? Math.PI : 0), 1, 1, 1, col === null ? null : _fc.setHex(col)); set.items.push(it); return it; };
+    const solid = (dx, dz, hx, hz, h) => { const c = propBox(x + s * dx, y, z + s * dz, hx, hz, h); set.cols.push(c); return c; };
     const small = (h, list, dx, dz) => put(pick(list), dx, h, dz, rand(6.28));
     if (k === 'table') {
       put('table'); put('chaise', 0.1, 0, 0.66, Math.PI + rand(-0.4, 0.4)); small(0.83, ['mug', 'cafe', 'soda'], -0.45, 0.05); small(0.83, ['papiers', 'bloc', 'livres'], 0.3, -0.08);
@@ -1844,6 +1905,8 @@ function furniture(cx, cz, y, w, d, skipCorner, accent, avoid, office) {
     else if (k === 'cooler') { put('fontaine', -0.3); put('poubelle', 0.35); put('plante4', 0.95, 0, 0, rand(6.28)); solid(-0.3, 0, 0.18, 0.2, 1.35); solid(0.35, 0, 0.22, 0.22, 0.6); }
     else if (k === 'vending') { put('distrib', -0.3); put('poubelle', 0.6, 0, 0.1); put('extinct', 1.0, 0, -0.2); solid(-0.3, 0, 0.52, 0.54, 1.95); solid(0.6, 0.1, 0.22, 0.22, 0.6); }
     else { put('bureau2'); put('imprim', -0.35, 0.78, 0); put('papiers', 0.4, 0.78, 0, 0.3); put('carton', 1.15, 0, 0.05); solid(0, 0, 0.8, 0.42, 0.85); solid(1.15, 0.05, 0.28, 0.28, 0.6); } // printer
+    if (set.house) set.deco = set.house.deco.slice(set.d0); // lit : boîtes du décor fusionné de la maison
+    for (const c of set.cols) c.furn = set;
     placed++;
   }
   // suspension au plafond, décalée à l'écart de l'escalier et au-dessus des têtes
@@ -1855,6 +1918,21 @@ function propBox(x, y, z, hx, hz, h) {
   if (AGX) { x = AGX.X(x); z = AGX.Z(z); hx *= AGX.k; hz *= AGX.k; }
   const c = addCollider({ type: 'box', minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, minY: y, maxY: y + h, indestructible: true, kind: 'prop' });
   propCols.push(c); return c;
+}
+// ensemble de meubles brisé (voiture chasse-neige) : modèles retirés, colliders supprimés, éclats
+function smashFurn(set) {
+  if (!set || set.gone) return;
+  set.gone = true;
+  for (const it of set.items) if (it) flora.remove(it);
+  if (set.deco && set.deco.length) { // pièces fusionnées au décor de la maison (lit) : retirées puis étage reconstruit
+    const H = set.house, chunks = new Set(set.deco.map((e) => e.chunk));
+    H.deco = H.deco.filter((e) => !set.deco.includes(e));
+    for (const k of chunks) rebuildHouse(H, k);
+  }
+  const c0 = set.cols[0];
+  for (const c of set.cols) removePropCol(c);
+  if (c0) { const p = _v1.set((c0.minX + c0.maxX) / 2, c0.minY + 0.5, (c0.minZ + c0.maxZ) / 2); burst(p, 0xb08a5a, 12, 6, 0.22, 1, 0.8); sfxAt('break', p, 0.5); }
+  for (const c of set.cols) debrisFromBox(Object.assign({ mat: 'furn' }, { minX: c.minX, maxX: c.maxX, minY: c.minY, maxY: c.maxY, minZ: c.minZ, maxZ: c.maxZ }), collapseImp);
 }
 function removePropCol(c) {
   if (!c) return;
@@ -2644,18 +2722,11 @@ function physics(ch, dt) {
     ch.pos.x += ch.vel.x * dt / nSub;
     ch.pos.z += ch.vel.z * dt / nSub;
     for (const c of tmpCols) {
-      if (c.type !== 'box' || c.passable) continue;
-      if (oldY + CH_H <= c.minY || oldY + stepUp >= c.maxY) continue;
-      const px = clamp(ch.pos.x, c.minX, c.maxX), pz = clamp(ch.pos.z, c.minZ, c.maxZ);
-      const dx = ch.pos.x - px, dz = ch.pos.z - pz, d2 = dx * dx + dz * dz;
-      if (d2 >= CH_R * CH_R) continue;
-      ch.blocked = true;
-      if (d2 > 1e-8) { const d = Math.sqrt(d2), k = (CH_R - d) / d; ch.pos.x += dx * k; ch.pos.z += dz * k; }
-      else {
-        const pen = [ch.pos.x - c.minX, c.maxX - ch.pos.x, ch.pos.z - c.minZ, c.maxZ - ch.pos.z];
-        const i = pen.indexOf(Math.min(...pen));
-        if (i === 0) ch.pos.x = c.minX - CH_R; else if (i === 1) ch.pos.x = c.maxX + CH_R; else if (i === 2) ch.pos.z = c.minZ - CH_R; else ch.pos.z = c.maxZ + CH_R;
-      }
+      if (c.type !== 'box' || c.passable || !c.alive) continue;
+      // rocher bombé : on enjambe ses bords bas, on bute sur sa partie haute
+      if (oldY + CH_H <= c.minY || oldY + (c.ell && c.ell.dome ? Math.min(stepUp, 0.32) : stepUp) >= colTop(c, ch.pos.x, ch.pos.z)) continue; // pente de rocher trop raide : on bute
+      if (!colPush(c, ch.pos.x, ch.pos.z, CH_R)) continue;
+      ch.blocked = true; ch.pos.x += _push.x; ch.pos.z += _push.z;
     }
   }
   const rr = Math.hypot(ch.pos.x, ch.pos.z);
@@ -2670,7 +2741,9 @@ function physics(ch, dt) {
     if (!c.alive) continue;
     if (ch.pos.x < c.minX - tol || ch.pos.x > c.maxX + tol || ch.pos.z < c.minZ - tol || ch.pos.z > c.maxZ + tol) continue;
     if (c.type === 'box') {
-      if (c.maxY <= oldY + stepUp && c.maxY > ground) { ground = c.maxY; onTerrain = false; gcol = c; }
+      if ((c.ob || c.ell) && !colOver(c, ch.pos.x, ch.pos.z, c.ell ? 0.04 : tol)) continue;
+      const top = colTop(c, ch.pos.x, ch.pos.z);
+      if (top <= oldY + stepUp && top > ground) { ground = top; onTerrain = false; gcol = c; }
       else if (ch.vel.y > 0 && oldY + CH_H <= c.minY + 0.15 && ch.pos.y + CH_H > c.minY) { ch.pos.y = c.minY - CH_H; ch.vel.y = 0; }
     } else if (c.type === 'ramp' || c.type === 'cone') {
       if (ch.pos.x < c.minX || ch.pos.x > c.maxX || ch.pos.z < c.minZ || ch.pos.z > c.maxZ) continue;
@@ -2793,6 +2866,162 @@ function updateParticles(dt) {
   pIM.instanceMatrix.needsUpdate = true;
 }
 const fx = createFX(scene, camera, { low: LOWQ });
+// =====================================================================
+// PHYSIQUE DES OBJETS
+//  • DÉBRIS : tout ce qui se casse (murs, portes, constructions, meubles,
+//    arbres, rochers, voitures) éclate en morceaux solides qui volent, tournent,
+//    rebondissent sur le sol et les murs, glissent puis se posent et s'effacent ;
+//  • EFFONDREMENT : une construction ou un étage qui ne touche plus le sol (ni
+//    un appui indestructible) s'écroule en débris, du bas vers le haut ;
+//  • IMPULSIONS : explosions et voitures projettent débris et objets au sol.
+// Les débris vivent dans une seule InstancedMesh (un appel de rendu).
+// =====================================================================
+const DEB_N = LOWQ ? 140 : 320, DEB_LIFE = 7;
+const debIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), DEB_N);
+debIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); debIM.frustumCulled = false; debIM.castShadow = !LOWQ; debIM.receiveShadow = true;
+const debris = [];
+for (let i = 0; i < DEB_N; i++) { debris.push({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), s: new THREE.Vector3(), r: 0.2, life: 0, rest: 0 }); debIM.setMatrixAt(i, ZERO_M); }
+debIM.setColorAt(0, new THREE.Color()); scene.add(debIM);
+let debNext = 0, debAwake = 0;
+const _dq2 = new THREE.Quaternion(), _dax = new THREE.Vector3(), _dS = new THREE.Vector3(), _dN = new THREE.Vector3(), _dI = new THREE.Vector3(), _dCol = new THREE.Color(), _dCols = [];
+// fait éclater une boîte (centre, demi-tailles) en n morceaux ; imp = vitesse héritée (choc, voiture, souffle)
+function spawnDebris(cx, cy, cz, hx, hy, hz, color, n, imp, spread = 3) {
+  if (!fx.near(_dN.set(cx, cy, cz), LOWQ ? 70 : 120)) return; // trop loin pour être vu : pas de débris
+  const big = Math.max(hx, hy, hz);
+  for (let k = 0; k < n; k++) {
+    const i = debNext, d = debris[i]; debNext = (debNext + 1) % DEB_N;
+    d.on = true; d.life = DEB_LIFE * (0.75 + MR() * 0.5); d.rest = 0;
+    d.p.set(cx + (MR() * 2 - 1) * hx * 0.85, cy + (MR() * 2 - 1) * hy * 0.85, cz + (MR() * 2 - 1) * hz * 0.85);
+    // morceau : planche, moellon ou éclat, proportionné à la pièce cassée
+    const m = clamp(big * 0.32, 0.18, 0.75);
+    d.s.set(m * (0.5 + MR() * 0.9), m * (0.25 + MR() * 0.5), m * (0.4 + MR() * 0.8));
+    d.r = Math.min(d.s.x, d.s.y, d.s.z) * 0.5 + 0.04;
+    d.v.set((MR() - 0.5) * spread, MR() * spread * 0.8 + 1, (MR() - 0.5) * spread);
+    if (imp) d.v.addScaledVector(imp, 0.6 + MR() * 0.6);
+    d.q.setFromEuler(_de.set(MR() * 6.28, MR() * 6.28, MR() * 6.28));
+    d.w.set((MR() - 0.5) * 12, (MR() - 0.5) * 12, (MR() - 0.5) * 12);
+    _dCol.set(color).multiplyScalar(0.8 + MR() * 0.35); debIM.setColorAt(i, _dCol);
+  }
+  debIM.instanceColor.needsUpdate = true;
+}
+// souffle / choc : pousse débris et butin dans un rayon
+function physImpulse(p, radius, strength, dir = null) {
+  const r2 = radius * radius;
+  for (const d of debris) {
+    if (!d.on) continue;
+    const dx = d.p.x - p.x, dy = d.p.y - p.y, dz = d.p.z - p.z, q = dx * dx + dy * dy + dz * dz; if (q > r2) continue;
+    const k = strength * (1 - Math.sqrt(q) / radius), l = Math.sqrt(q) || 1;
+    if (dir) d.v.addScaledVector(dir, k); else d.v.add(_dS.set(dx / l * k, k * 0.6 + 2, dz / l * k));
+    d.w.multiplyScalar(1.5); d.rest = 0;
+  }
+  for (const L of loot) {
+    if (!L.alive) continue;
+    const dx = L.pos.x - p.x, dz = L.pos.z - p.z, q = dx * dx + dz * dz; if (q > r2 || Math.abs(L.pos.y - p.y) > radius) continue;
+    const k = strength * 0.6 * (1 - Math.sqrt(q) / radius), l = Math.sqrt(q) || 1;
+    if (dir) L.vel.addScaledVector(dir, k * 0.8).y += k * 0.3; else L.vel.add(_dS.set(dx / l * k, k * 0.5 + 1.5, dz / l * k));
+  }
+}
+function updateDebris(dt) {
+  if (dt <= 0) return;
+  debAwake = 0;
+  let dirty = false;
+  for (let i = 0; i < DEB_N; i++) {
+    const d = debris[i]; if (!d.on) continue;
+    d.life -= dt;
+    if (d.life <= 0) { d.on = false; debIM.setMatrixAt(i, ZERO_M); dirty = true; continue; }
+    const fade = Math.min(1, d.life / 0.8); // les derniers instants : le morceau rapetisse et disparaît
+    if (d.rest > 0.4 && fade >= 1) continue; // posé : plus rien à calculer
+    if (!(d.rest > 0.4)) debAwake++; dirty = true;
+    d.v.y -= 22 * dt;
+    d.p.addScaledVector(d.v, dt);
+    // sol : terrain (sauf sous la Grotte) ou dessus d'une boîte solide
+    let gy = underGrotto(d.p.x, d.p.z, d.p.y) ? -1e9 : terrainH(d.p.x, d.p.z);
+    queryCols(d.p.x, d.p.z, 0.6, _dCols);
+    for (const c of _dCols) {
+      if (!c.alive || c.passable || c.type !== 'box') continue;
+      const top = colTop(c, d.p.x, d.p.z);
+      if (d.p.y - d.r > top - 0.35 && colOver(c, d.p.x, d.p.z, 0)) { if (top > gy) gy = top; continue; }
+      // murs : le morceau rebondit dessus au lieu de les traverser
+      if (d.p.y + d.r > c.minY && d.p.y - d.r < top && colPush(c, d.p.x, d.p.z, d.r)) {
+        d.p.x += _push.x; d.p.z += _push.z;
+        const l = Math.hypot(_push.x, _push.z) || 1, nx = _push.x / l, nz = _push.z / l, vn = d.v.x * nx + d.v.z * nz;
+        if (vn < 0) { d.v.x -= 1.4 * vn * nx; d.v.z -= 1.4 * vn * nz; d.w.multiplyScalar(0.7); }
+      }
+    }
+    if (d.p.y - d.r <= gy) {
+      d.p.y = gy + d.r;
+      if (d.v.y < -2.5) { d.v.y *= -0.32; d.v.x *= 0.7; d.v.z *= 0.7; d.w.multiplyScalar(0.6); } // rebond
+      else { d.v.y = 0; d.v.x *= Math.max(0, 1 - dt * 7); d.v.z *= Math.max(0, 1 - dt * 7); d.w.multiplyScalar(Math.max(0, 1 - dt * 8)); } // glisse puis s'arrête
+      if (d.v.x * d.v.x + d.v.z * d.v.z < 0.04 && d.v.y > -2.5 && d.w.lengthSq() < 0.2) { d.rest += dt; if (d.rest > 0.4) { d.v.set(0, 0, 0); d.w.set(0, 0, 0); } } else d.rest = 0;
+    }
+    const wl = d.w.length();
+    if (wl > 1e-3) { _dq2.setFromAxisAngle(_dax.copy(d.w).divideScalar(wl), wl * dt); d.q.premultiply(_dq2); }
+    _dm.compose(d.p, d.q, _dS.copy(d.s).multiplyScalar(fade)); debIM.setMatrixAt(i, _dm);
+  }
+  if (dirty) debIM.instanceMatrix.needsUpdate = true;
+}
+// couleur d'un morceau selon la pièce cassée
+function debColor(col) {
+  const m = col.mesh && !Array.isArray(col.mesh.material) && col.mesh.material && col.mesh.material.color;
+  if (m && col.kind === 'house') return m.getHex();
+  return col.mat === 'wood' ? 0xb07a45 : col.mat === 'stone' ? 0x9aa3ad : col.mat === 'metal' ? 0x8fa6bf : 0xa89070;
+}
+function debrisFromBox(col, imp) {
+  const hx = (col.maxX - col.minX) / 2, hy = (col.maxY - col.minY) / 2, hz = (col.maxZ - col.minZ) / 2;
+  const area = Math.max(hx * hy, hx * hz, hy * hz) * 4;
+  spawnDebris((col.minX + col.maxX) / 2, (col.minY + col.maxY) / 2, (col.minZ + col.maxZ) / 2, hx, hy, hz, debColor(col), clamp(Math.round(area / 1.4), 3, LOWQ ? 6 : 12), imp);
+}
+// EFFONDREMENT : après chaque destruction, on vérifie au calme (frame suivante,
+// pour ne jamais lancer de requête de grille au milieu d'une autre) que les pièces
+// voisines tiennent encore au sol par une chaîne de pièces
+const collapseQ = [];
+let collapseImp = null;
+const isPiece = (c) => c.alive && !c.indestructible && c.mesh && c.mesh.userData.struct === c && (c.kind === 'build' || c.kind === 'house') && !c.barrel && !c.door;
+const touch = (a, b, e = 0.14) => a.minX <= b.maxX + e && a.maxX >= b.minX - e && a.minZ <= b.maxZ + e && a.maxZ >= b.minZ - e && a.minY <= b.maxY + e && a.maxY >= b.minY - e;
+function grounded(c) {
+  const cx = (c.minX + c.maxX) / 2, cz = (c.minZ + c.maxZ) / 2;
+  for (const [x, z] of [[cx, cz], [c.minX, c.minZ], [c.maxX, c.maxZ], [c.minX, c.maxZ], [c.maxX, c.minZ]]) if (c.minY <= terrainH(x, z) + 0.3 && !inGrotto(x, z)) return true;
+  return false;
+}
+function processCollapse() {
+  let budget = 6; // vérifications par frame
+  while (collapseQ.length && budget-- > 0) {
+    const src = collapseQ.shift();
+    const near = queryCols((src.minX + src.maxX) / 2, (src.minZ + src.maxZ) / 2, Math.max(src.maxX - src.minX, src.maxZ - src.minZ) / 2 + 1, []);
+    const seen = new Set();
+    for (const n of near) {
+      if (!isPiece(n) || seen.has(n) || !touch(n, src)) continue;
+      // composante de pièces reliées à n : soutenue si l'une touche le sol ou un appui solide
+      const comp = [n], set = new Set(comp); let held = false;
+      for (let i = 0; i < comp.length && !held; i++) {
+        const c = comp[i];
+        if (comp.length > 260) { held = true; break; } // grand bâtiment : on considère qu'il tient
+        if (grounded(c)) { held = true; break; }
+        for (const o of queryCols((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2, Math.max(c.maxX - c.minX, c.maxZ - c.minZ) / 2 + 0.5, [])) {
+          if (o === c || !o.alive || o.passable || o.vehicle || o.tree || !touch(c, o)) continue;
+          if (isPiece(o)) { if (!set.has(o)) { set.add(o); comp.push(o); } continue; }
+          // appui solide (socle, pilier indestructible, rocher…) sous ou à côté de la pièce
+          if ((o.type === 'box' || o.type === 'ramp') && o.minY < c.minY + 0.25) { held = true; break; }
+        }
+      }
+      for (const c of comp) seen.add(c);
+      if (held) continue;
+      // la composante tombe : du bas vers le haut, chaque pièce éclate en débris
+      comp.sort((a, b) => a.minY - b.minY);
+      const y0 = comp[0].minY;
+      comp.forEach((c) => { c.collapseT = 0.05 + (c.minY - y0) * 0.04 + MR() * 0.05; collapsing.push(c); });
+    }
+  }
+  for (let i = collapsing.length - 1; i >= 0; i--) {
+    const c = collapsing[i]; c.collapseT -= 1 / 60;
+    if (c.collapseT > 0) continue;
+    collapsing.splice(i, 1);
+    if (c.alive) { c.falling = true; destroyStruct(c); }
+  }
+  for (const [H, ks] of rebuildLater) for (const k of ks) rebuildHouse(H, k);
+  rebuildLater.clear();
+}
+const collapsing = [], rebuildLater = new Map();
 let play = null; // mécaniques de jeu (play.js), créées quand l'île est prête
 let missions = null; // missions de partie (missions.js)
 const tracers = [];
@@ -2945,13 +3174,16 @@ function destroyStruct(col) {
   if (col.door) { destroyDoor(col.door); return; } // porte cassée : elle tombe et ne bloque plus
   if (editing && editing.col === col) cancelEdit();
   if (col.subs) { for (const sc of col.subs) removeCollider(sc); col.alive = false; } else removeCollider(col);
-  if (col.house) rebuildHouse(col.house, col.chunk);
+  if (col.house) { if (col.falling) { let k = rebuildLater.get(col.house); if (!k) rebuildLater.set(col.house, k = new Set()); k.add(col.chunk); } else rebuildHouse(col.house, col.chunk); } // effondrement : un seul rebuild par étage
   scene.remove(col.mesh); removeTarget(col.mesh);
   if (col.hung) { for (const it of col.hung) flora.remove(it); col.hung = null; } // objets accrochés à ce mur
   if (col.deco) { if (Array.isArray(col.deco)) col.deco.forEach((d) => scene.remove(d)); else scene.remove(col.deco); }
   if (col.key) builds.delete(col.key);
   const color = col.barrel ? 0x8a1a10 : col.mat === 'wood' ? 0xc48a4a : col.mat === 'stone' ? 0x9aa3ad : 0x8fa6bf;
-  burst(col.mesh.position, color, 18, 7, 0.35, 1, 1.0);
+  burst(col.mesh.position, color, col.falling ? 6 : 18, 7, 0.35, 1, 1.0);
+  // morceaux solides + vérification de ce qui tenait sur cette pièce
+  if (!col.barrel) debrisFromBox(col, col.falling ? _dI.set(0, -3, 0) : collapseImp);
+  if (col.kind === 'build' || col.kind === 'house') collapseQ.push({ minX: col.minX, maxX: col.maxX, minY: col.minY, maxY: col.maxY, minZ: col.minZ, maxZ: col.maxZ });
   sfxAt('break', col.mesh.position, 0.8);
   if (fx.near(col.mesh.position, 110) && !col.barrel) fx.smoke(col.mesh.position.x, col.mesh.position.y, col.mesh.position.z, 10, { s: 1.5, spread: 1.3, up: 0.7, life: 1.3, hex: col.mat === 'wood' ? 0xc8a878 : 0xb4b0a8, a: 0.4 });
 }
@@ -3042,7 +3274,18 @@ function startEdit() {
   layoutEditGrid(hit.col.ptype); hit.col.mesh.add(editGrid);
   document.getElementById('crosshair').classList.add('build'); sfx('edit', 0.5);
   document.getElementById('editHint').style.display = 'block';
-  document.getElementById('editHint').innerHTML = IS_TOUCH ? 'ÉDITION · CHOISIR les cases · RÉINIT. pour repartir · VALIDER ou ANNULER' : `<b>ÉDITION</b> · clic gauche : sélectionner des cases/pans · clic droit : réinitialiser · <kbd>${keyLabel(BIND.edit)}</kbd> valider`;
+  document.getElementById('editHint').innerHTML = IS_TOUCH ? 'ÉDITION · CHOISIR les cases · RÉINIT. pour repartir · VALIDER ou ANNULER' : `<b>ÉDITION</b> · clic gauche : sélectionner des cases/pans · clic droit : tout effacer · <kbd>${keyLabel(BIND.editReset)}</kbd> réinitialiser la pièce · <kbd>${keyLabel(BIND.edit)}</kbd> valider`;
+}
+// RÉINITIALISER : la pièce visée (ou en cours d'édition) retrouve sa forme pleine d'un coup
+function resetEdit(target) {
+  if (!player || !player.alive || player.mode !== 'ground') return;
+  let col = target || (editing && editing.col);
+  if (!col) { const d = _v2; camera.getWorldDirection(d); const hit = castRay(camera.position, d, camDistNow + 6, player); col = hit && hit.type === 'struct' ? hit.col : null; }
+  if (!col || col.kind !== 'build' || !['wall', 'floor', 'cone'].includes(col.ptype)) { showCenter('', 'Vise une pièce construite pour la réinitialiser', 1.1); return; }
+  if (col.owner && col.owner !== player && !(col.owner.team === player.team)) { showCenter('', 'Tu ne peux réinitialiser que tes propres constructions', 1.1); return; }
+  if (editing) cancelEdit();
+  if (!col.editMask) { showCenter('', 'Cette pièce est déjà entière', 0.9); return; }
+  applyEdit(col, 0); sfx('editok', 0.6);
 }
 function cancelEdit() {
   if (!editing) return;
@@ -3720,7 +3963,7 @@ function touchInit() {
   });
   $t('tRotate').addEventListener('click', () => press(BIND.reload));
   $t('tMaterial').addEventListener('click', () => press(BIND.matCycle));
-  $t('tEditReset').addEventListener('click', () => { if (editing) { editing.mask = 0; editing.paint = null; sfx('click', .4); } });
+  $t('tEditReset').addEventListener('click', () => { if (editing) resetEdit(); });
   $t('tEditCancel').addEventListener('click', () => { cancelEdit(); touchSyncFn(); });
   // boutons de pièces de construction : gros boutons dédiés au pouce, visibles en mode CONS
   for (const b of ui.querySelectorAll('#tPieces .tp')) {
@@ -3894,6 +4137,7 @@ function onAction(code) {
   if (is('ramp')) { cancelEdit(); if (buildMode && buildPiece === 'ramp') buildRot = (buildRot + 1) % 4; buildPiece = 'ramp'; setBuildMode(true); }
   if (is('cone')) { cancelEdit(); buildPiece = 'cone'; setBuildMode(true); }
   if (is('edit')) startEdit();
+  if (is('editReset')) resetEdit();
   if (is('shoulder')) { shoulderSide = -shoulderSide; sfx('click', 0.4); }
   if (is('matCycle')) { const i = MAT_ORDER.indexOf(player.matSel); player.matSel = MAT_ORDER[(i + 1) % 3]; updateHUDStatic(); sfx('click', 0.6); }
   if (is('reload')) { if (buildMode && buildPiece === 'ramp') { buildRot = (buildRot + 1) % 4; sfx('click', 0.4); } else if (!buildMode) startReload(player); }
@@ -4025,6 +4269,8 @@ function explodeAt(p, dmg, radius, attacker, wname) {
     }
   }
   if (attacker && attacker.isPlayer && dmgDone > 0) { stats.damage += dmgDone; showHitmarker(false, false, false); }
+  physImpulse(p, radius * 2.2, 14); // souffle : butin et débris projetés
+  collapseImp = null;
   queryCols(p.x, p.z, radius, tmpCols);
   for (const c of tmpCols) {
     if (!c.alive || c.indestructible || c.type !== 'box' || !c.mesh) continue;
@@ -4040,7 +4286,7 @@ function explodeAt(p, dmg, radius, attacker, wname) {
     }
   }
 }
-const _dir = new THREE.Vector3(), _o = new THREE.Vector3(), _mz = new THREE.Vector3(), _sA = new THREE.Vector3(), _sB = new THREE.Vector3(), _bw = new THREE.Vector3(), _hp = new THREE.Vector3();
+const _dir = new THREE.Vector3(), _o = new THREE.Vector3(), _mz = new THREE.Vector3(), _sA = new THREE.Vector3(), _sB = new THREE.Vector3(), _bw = new THREE.Vector3(), _hk = new THREE.Vector3();
 function spreadDir(base, s, out) {
   out.copy(base);
   if (s <= 0) return out;
@@ -4110,7 +4356,7 @@ function fire(ch, origin, dir, ads) {
       if (t.team !== undefined && t.team === ch.team) continue;
       if (t.shield > 0) shieldHit = true;
       const r = damageChar(t, dmg, ch, hit.head, W.name, true);
-      anyHit = true; headHit = headHit || hit.head; total += dmg; killed = killed || r; lastT = t; _hp.copy(hit.point);
+      anyHit = true; headHit = headHit || hit.head; total += dmg; killed = killed || r; lastT = t; _hk.copy(hit.point);
       fx.hit(hit.point, shieldHit);
     } else if (hit.type === 'struct') {
       damageStruct(hit.col, W.dmg * (W.pellets > 1 ? 0.9 : 1), ch);
@@ -4123,7 +4369,7 @@ function fire(ch, origin, dir, ads) {
       impactFX(hit, _dir, hit.type === 'terrain' ? groundMat(hit.point) : hit.type, null);
     }
   }
-  if (ch.isPlayer && anyHit) { stats.damage += total; if (headHit) stats.headshots++; showHitmarker(headHit, killed, shieldHit); dmgNumber(_hp, total, headHit ? (shieldHit ? 'head shield' : 'head') : shieldHit ? 'shield' : ''); }
+  if (ch.isPlayer && anyHit) { stats.damage += total; if (headHit) stats.headshots++; showHitmarker(headHit, killed, shieldHit); dmgNumber(_hk, total, headHit ? (shieldHit ? 'head shield' : 'head') : shieldHit ? 'shield' : ''); }
   sfxAt(W.sfx, muzzle, ch.isPlayer ? 0.9 : 0.8);
   if (ch.isPlayer || ch.pos.distanceToSquared(player.pos) < 6400) { flashT = 0.06; flashLight.position.copy(muzzle); flashLight.color.setHex(0xffc870); flashLight.distance = 10; flashLight.intensity = 12; fx.muzzle(muzzle, dir, it.id === 'shotgun' || it.id === 'sniper' ? 1.7 : it.id === 'smg' ? 0.8 : 1, ch.isPlayer); }
   if (ch.isPlayer) { const k = RR.recoil * (ads ? 0.7 : 1) * (ch.crouch ? 0.75 : 1); recoil += W.kick * k; recoilX += (MR() - 0.5) * 2 * W.kickX * k; }
@@ -4301,6 +4547,9 @@ function harvestTree(t, ch, crit, from) {
     if (t.flora) flora.remove(t.flora);
     burst(_v1.set(t.x, t.y + 3, t.z), 0x4caf50, 22, 6, 0.4, 0.7, 1.2);
     sfxAt('break', _v1, 0.8);
+    const ts = t.s || 1; // bûches et branchages
+    spawnDebris(t.x, t.y + 1.6 * ts, t.z, 0.35 * ts, 1.5 * ts, 0.35 * ts, 0x6b4a2c, LOWQ ? 3 : 5, collapseImp, 2.5);
+    spawnDebris(t.x, t.y + 3.5 * ts, t.z, 1.2 * ts, 0.8 * ts, 1.2 * ts, 0x3f8f3a, LOWQ ? 3 : 6, collapseImp, 4);
   }
 }
 function harvestRock(r, ch, crit, from) {
@@ -4311,6 +4560,7 @@ function harvestRock(r, ch, crit, from) {
   if (r.hp <= 0) {
     r.alive = false; removeCollider(r.col); flora.remove(r.flora); rockIM.setMatrixAt(r.i, ZERO_M); rockIM.instanceMatrix.needsUpdate = true;
     burst(_v1.set(r.x, terrainH(r.x, r.z) + 1, r.z), 0x9aa3ad, 20, 6, 0.4, 1, 1.0); sfxAt('break', _v1, 0.8);
+    spawnDebris(r.x, terrainH(r.x, r.z) + r.s * 0.5, r.z, r.s * 0.8, r.s * 0.45, r.s * 0.65, 0x8d949c, LOWQ ? 5 : 10, collapseImp, 4);
   }
 }
 function damageChar(t, dmg, attacker, head, wname, silent) {
@@ -4318,7 +4568,7 @@ function damageChar(t, dmg, attacker, head, wname, silent) {
   if (t.downed) { // à terre : plus de bouclier, chaque balle entame la jauge de saignement
     if (attacker && attacker !== t && attacker.team !== undefined && attacker.team === t.team) return false;
     t.downHp -= dmg; t.lastHitBy = attacker; t.hurtT = 0.3;
-    if (attacker && attacker.isPlayer && !silent) dmgNumber(_hp.copy(t.pos).add(_v2.set(0, 0.6, 0)), dmg, '');
+    if (attacker && attacker.isPlayer && !silent) dmgNumber(_hk.copy(t.pos).add(_v2.set(0, 0.6, 0)), dmg, '');
     if (t.downHp <= 0) { kill(t, attacker || t.downBy, wname); return true; }
     return false;
   }
@@ -4326,7 +4576,7 @@ function damageChar(t, dmg, attacker, head, wname, silent) {
   if (attacker && attacker !== t && attacker.team !== undefined && attacker.team === t.team) return false;
   if (t.rollT > 0) dmg *= 0.5; // roulade : moitié des dégâts
   let shieldHit = t.shield > 0; const orig = dmg;
-  if (attacker && attacker.isPlayer && !silent) dmgNumber(_hp.copy(t.pos).add(_v2.set(0, 1.6, 0)), orig, head ? 'head' : shieldHit ? 'shield' : '');
+  if (attacker && attacker.isPlayer && !silent) dmgNumber(_hk.copy(t.pos).add(_v2.set(0, 1.6, 0)), orig, head ? 'head' : shieldHit ? 'shield' : '');
   shieldHit = false;
   if (t.shield > 0) { const s = Math.min(t.shield, dmg); t.shield -= s; dmg -= s; shieldHit = true; if (t.shield <= 0) { if (t.isPlayer || fx.near(t.pos, 80)) fx.shieldBreak(t.pos); if (t.isPlayer || (attacker && attacker.isPlayer)) sfx('shieldbreak', 0.6); if (t.isPlayer) uiShieldBreak(); } }
   t.hp -= dmg;
@@ -5068,6 +5318,22 @@ function makeVehicleMesh(kind, color) {
     addBox(body, 2.05, 0.2, 0.3, 0, 0.55, -2.05, matC(0x222228)); addBox(body, 2.05, 0.2, 0.3, 0, 0.55, 2.05, matC(0x222228));
     addBox(body, 0.4, 0.18, 0.08, -0.65, 0.85, -2.02, matC(0xfff6c8, { emissive: 0xfff0a0, emissiveIntensity: 0.8 })); addBox(body, 0.4, 0.18, 0.08, 0.65, 0.85, -2.02, matC(0xfff6c8, { emissive: 0xfff0a0, emissiveIntensity: 0.8 }));
     addBox(body, 0.4, 0.15, 0.08, -0.65, 0.85, 2.02, matC(0xff3030, { emissive: 0xaa0000, emissiveIntensity: 0.6 })); addBox(body, 0.4, 0.15, 0.08, 0.65, 0.85, 2.02, matC(0xff3030, { emissive: 0xaa0000, emissiveIntensity: 0.6 }));
+    // CHASSE-NEIGE : lame jaune en trois pans (moule courbe), bord d'attaque en
+    // caoutchouc, bandes de danger, bras de poussée vers le pare-chocs, gyrophare
+    {
+      const plowM = matC(0xffb300, { metalness: 0.3, roughness: 0.45 }), dark = matC(0x23262b, { metalness: 0.4, roughness: 0.6 }), stripe = matC(0x16181c);
+      const blade = new THREE.Group(); blade.position.set(0, 0, -2.55); body.add(blade);
+      for (const [x, ry, w] of [[0, 0, 1.15], [-0.93, -0.42, 0.78], [0.93, 0.42, 0.78]]) {
+        const pan = new THREE.Group(); pan.position.set(x, 0, Math.abs(x) * 0.18); pan.rotation.y = ry; blade.add(pan);
+        addBox(pan, w, 0.36, 0.08, 0, 0.42, 0.02, plowM).rotation.x = 0.28;   // bas du moule (rentré)
+        addBox(pan, w, 0.38, 0.08, 0, 0.78, -0.03, plowM).rotation.x = -0.32; // haut, recourbé vers l'avant
+        addBox(pan, w, 0.08, 0.12, 0, 0.2, 0.06, stripe);                     // lame d'usure caoutchouc
+        for (let k = -1; k <= 1; k++) addBox(pan, 0.09, 0.3, 0.02, k * w * 0.32, 0.8, -0.08, stripe).rotation.set(-0.32, 0, 0.6);
+      }
+      for (const x of [-0.55, 0.55]) { addBox(body, 0.12, 0.12, 0.62, x, 0.55, -2.28, dark); addBox(body, 0.2, 0.26, 0.1, x, 0.56, -2.08, dark); }
+      addBox(body, 1.3, 0.1, 0.1, 0, 0.62, -2.45, dark); // traverse
+      addBox(body, 0.34, 0.16, 0.24, 0, 1.92, 0.1, matC(0xff8a00, { emissive: 0xff6a00, emissiveIntensity: 1.2 })); // gyrophare
+    }
     for (const [x, z] of [[-1, -1.3], [1, -1.3], [-1, 1.3], [1, 1.3]]) { const w = new THREE.Mesh(wheelGeo, matC(0x1d1d22)); w.position.set(x, 0.42, z); w.castShadow = true; g.add(w); wheels.push(w); }
   } else {
     const hull = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.7, 4.2, 6, 1), matC(color, { roughness: 0.5 }));
@@ -5090,11 +5356,15 @@ function spawnVehicle(kind, x, z, yaw, color = null) {
   placeVehicleMesh(v, 0);
   vehicles.push(v); return v;
 }
+// volume du véhicule : boîte orientée (la voiture avec son chasse-neige déborde de 0,5 m à l'avant)
+function vehOB(v, x = v.pos.x, z = v.pos.z, yaw = v.yaw) {
+  const car = v.kind === 'car', c = Math.cos(yaw), s = Math.sin(yaw), off = car ? 0.22 : 0;
+  return { x: x - s * off, z: z - c * off, c, s, hx: car ? 1.12 : 1.2, hz: car ? 2.45 : 2.2 };
+}
 function vehBox(v) {
-  const hx = v.kind === 'car' ? 1.1 : 1.2, hz = 2.2;
-  const c = Math.abs(Math.cos(v.yaw)), s = Math.abs(Math.sin(v.yaw));
-  const rx = hx * c + hz * s, rz = hx * s + hz * c;
-  return { type: 'box', minX: v.pos.x - rx, maxX: v.pos.x + rx, minZ: v.pos.z - rz, maxZ: v.pos.z + rz, minY: v.pos.y, maxY: v.pos.y + (v.kind === 'car' ? 1.85 : 1.5) };
+  const o = vehOB(v), ac = Math.abs(o.c), as = Math.abs(o.s);
+  const rx = o.hx * ac + o.hz * as, rz = o.hx * as + o.hz * ac;
+  return { type: 'box', minX: o.x - rx, maxX: o.x + rx, minZ: o.z - rz, maxZ: o.z + rz, minY: v.pos.y, maxY: v.pos.y + (v.kind === 'car' ? 1.85 : 1.5), ob: o };
 }
 function updateVehicleHUD() {
   const v = player && player.alive && player.mode === 'drive' && player.vehicle;
@@ -5127,6 +5397,7 @@ function damageVehicle(v, amount, attacker, point) {
     // Ne pas altérer un matériau partagé par d'autres voitures.
     v.body.traverse((m) => { if (m.isMesh && !m.userData.vehicleGlass) m.material = matC(0x41454a, { roughness: 0.95 }); });
     burst(v.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xff9b3d, 28, 7, 0.35, 1, 1.1);
+    spawnDebris(v.pos.x, v.pos.y + 0.9, v.pos.z, 0.9, 0.5, 1.8, 0x3a3e44, LOWQ ? 5 : 10, null, 6); // tôles arrachées
     sfxAt('break', v.pos, 0.9);
   }
   updateVehicleHUD();
@@ -5195,26 +5466,47 @@ function driveVehicle(p, dt) {
   let ok = Math.hypot(nx, nz) < WORLD_R;
   if (car && h < -0.7) { ok = false; }
   if (!car && h > -0.25) { v.speed *= 1 - Math.min(1, dt * 3); if (h > 0.6) ok = false; }
+  let smashed = 0;
+  v.floorY = h;
   if (ok) {
     removeCollider(v.col);
-    const nextBox = vehBox(v), dx = nx - v.pos.x, dz = nz - v.pos.z;
-    nextBox.minX += dx; nextBox.maxX += dx; nextBox.minZ += dz; nextBox.maxZ += dz;
-    queryCols(nx, nz, 3.2, tmpCols);
+    const nb = vehOB(v, nx, nz);
+    let gy = car ? h : -0.35;
+    // une voiture monte sur les rebords bas (socle de maison, perron, dalle) au lieu d'y buter
+    queryCols(nb.x, nb.z, 4, tmpCols);
+    if (car) for (const c of tmpCols) if (c.alive && c.type === 'box' && !c.passable && c.vehicle !== v && c.maxY > gy && c.maxY <= gy + 0.75 && colOver(c, nx, nz, 0.3)) gy = c.maxY;
+    // CHASSE-NEIGE : lancée à plus de 4 m/s, la voiture rase d'un coup tout ce qui
+    // se détruit (murs de maisons, portes, constructions, arbres, cactus) et
+    // continue sa route en ralentissant un peu. Le reste (rochers, coffres-forts,
+    // socles, mobilier, autres véhicules) l'arrête.
+    const plow = car && Math.abs(v.speed) > 4;
+    collapseImp = _dI.set(-Math.sin(v.yaw) * v.speed * 0.7, 2.5, -Math.cos(v.yaw) * v.speed * 0.7); // les morceaux partent devant la lame
     for (const c of tmpCols) {
-      if (c.type !== 'box' || c.vehicle === v) continue;
-      if (nextBox.maxX < c.minX || nextBox.minX > c.maxX || nextBox.maxZ < c.minZ || nextBox.minZ > c.maxZ) continue;
-      const gy = car ? h : -0.35;
-      if (c.maxY < gy + 0.7 || c.minY > gy + 1.6) continue;
-      if (c.tree && c.tree.alive && Math.abs(v.speed) > 3) { c.tree.hp = 1; harvestTree(c.tree, p, false); v.speed *= 0.6; shake = 0.4; continue; }
+      if (!c.alive || c.vehicle === v || c.passable) continue;
+      const st = c.parent || c;
+      if (c.type !== 'box' && !(plow && st.mesh && st.mesh.userData.struct)) continue;
+      if (c.maxY <= gy + 0.75 || c.minY > gy + 1.6) continue;
+      if (!obbHits(nb, c)) continue;
+      if (c.tree && c.tree.alive && Math.abs(v.speed) > 3) { c.tree.hp = 1; harvestTree(c.tree, p, false); v.speed *= 0.75; shake = Math.max(shake, 0.4); continue; }
+      if (plow && st.alive && !st.indestructible && (st.door || (st.mesh && st.mesh.userData.struct))) { damageStruct(st, (st.hp || 0) + 1e5, p); smashed++; continue; } // murs, portes, constructions
+      if (plow && c.furn) { smashFurn(c.furn); smashed++; continue; } // mobilier des maisons
+      if (c.type !== 'box') continue;
       ok = false; v.blockedBy = c;
-      if (Math.abs(v.speed) > 12) {
-        if (c.mesh && c.mesh.userData.struct && !c.indestructible) damageStruct(c.mesh.userData.struct, Math.abs(v.speed) * 8, p);
-        shake = 0.8; sfx('break', 0.5);
-      }
+      if (Math.abs(v.speed) > 12) { shake = 0.8; sfx('break', 0.5); }
       break;
     }
+    if (car) v.floorY = gy;
   }
-  if (ok) { v.pos.x = nx; v.pos.z = nz; v.pos.y = car ? h : -0.35; }
+  collapseImp = null;
+  // la voiture pousse ce qui traîne au sol (butin, débris) devant elle
+  if (Math.abs(v.speed) > 2) { const fx2 = -Math.sin(v.yaw), fz2 = -Math.cos(v.yaw); physImpulse(_v3.set(v.pos.x + fx2 * 2.4, v.pos.y + 0.5, v.pos.z + fz2 * 2.4), 2.2, Math.abs(v.speed) * 0.5, _dN.set(fx2 * Math.sign(v.speed), 0.35, fz2 * Math.sign(v.speed))); }
+  if (smashed) {
+    v.speed *= Math.pow(0.9, smashed); shake = Math.max(shake, 0.55);
+    sfx('break', 0.9); camKick(0.02);
+    const fxp = _v1.set(v.pos.x - Math.sin(v.yaw) * 2.7, v.pos.y + 0.8, v.pos.z - Math.cos(v.yaw) * 2.7);
+    burst(fxp, 0xd8c8a8, 14, 6, 0.3, 1, 0.9);
+  }
+  if (ok) { v.pos.x = nx; v.pos.z = nz; v.pos.y = car ? lerp(v.pos.y, v.floorY ?? h, v.floorY > v.pos.y ? 0.5 : 1) : -0.35; }
   else { const impact = Math.abs(v.speed); v.speed *= -0.25; if (impact > 7) damageVehicle(v, (impact - 7) * 5, p); }
   removeCollider(v.col);
   v.col = addCollider(vehBox(v)); v.col.vehicle = v;
@@ -5222,7 +5514,7 @@ function driveVehicle(p, dt) {
   // run over opponents
   if (Math.abs(v.speed) > 9) for (const c of chars) {
     if (c === p || !c.alive || c.mode !== 'ground' || (c.team !== undefined && c.team === p.team)) continue;
-    if (Math.abs(c.pos.x - v.pos.x) < 2 && Math.abs(c.pos.z - v.pos.z) < 2 && Math.abs(c.pos.y - v.pos.y) < 2) { damageChar(c, Math.abs(v.speed) * 2.4, p, false, car ? 'Voiture' : 'Bateau'); c.vel.set(-Math.sin(v.yaw) * v.speed, 8, -Math.cos(v.yaw) * v.speed); }
+    if (Math.abs(c.pos.y - v.pos.y) < 2 && colOver(v.col, c.pos.x, c.pos.z, CH_R + 0.25)) { damageChar(c, Math.abs(v.speed) * 2.4, p, false, car ? 'Voiture' : 'Bateau'); c.vel.set(-Math.sin(v.yaw) * v.speed, 8, -Math.cos(v.yaw) * v.speed); }
   }
   placeVehicleMesh(v, dt);
   p.pos.copy(v.pos).y += 0.6; p.vel.set(0, 0, 0); p.grounded = true;
@@ -8662,6 +8954,101 @@ function stepSound(ch) {
   const b = biomeAt(ch.pos.x, ch.pos.z);
   return b === 'snow' ? 'step_snow' : b === 'desert' ? 'step_sand' : 'step_grass';
 }
+// =====================================================================
+// PRISE EN MAIN DES ARMES : cinématique inverse des bras.
+// La pose de l'arme est décidée dans le repère du personnage (position de la
+// poignée, direction du canon) ; le bras droit se plie pour amener la paume sur
+// la poignée pistolet, l'arme est orientée vers la cible, puis le bras gauche
+// va chercher le garde-main. Les deux mains tiennent vraiment l'arme, quelle que
+// soit l'inclinaison du buste (accroupi, pas, recul).
+// =====================================================================
+// grip : paume droite ; fore : main gauche (null = arme tenue à une main) — repère de l'arme
+const HOLD = {
+  ar:      { grip: [0, -0.15, 0.15], fore: [0, -0.07, -0.36] },
+  smg:     { grip: [0, -0.13, 0.07], fore: [0, -0.1, -0.36] },
+  shotgun: { grip: [0, -0.15, 0.16], fore: [0, -0.07, -0.3] },
+  sniper:  { grip: [0, -0.14, 0.13], fore: [0, -0.07, -0.34] },
+  drum:    { grip: [0, -0.15, 0.1],  fore: [0, -0.12, -0.4] },
+  minigun: { grip: [0, -0.16, 0.18], fore: [0, 0.14, -0.08], low: 1 },
+  scar:    { grip: [0, -0.15, 0.16], fore: [0, -0.05, -0.38] },
+  heavyar: { grip: [0, -0.16, 0.15], fore: [0, -0.05, -0.36] },
+  boombow: { grip: [0, -0.05, 0.09], fore: [0, -0.13, 0.1], bow: 1 },
+  grapple: { grip: [0, -0.15, 0.1],  fore: null },
+};
+const HOLD_SCALE = 0.86; // armes un peu réduites en main : proportions plus justes face au bras
+const _ik = {
+  t: new THREE.Vector3(), w: new THREE.Vector3(), e: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(),
+  q: new THREE.Quaternion(), q2: new THREE.Quaternion(), qi: new THREE.Quaternion(), m: new THREE.Matrix4(),
+  g: new THREE.Vector3(), f: new THREE.Vector3(), d: new THREE.Vector3(), eu: new THREE.Euler(0, 0, 0, 'YXZ'), qg: new THREE.Quaternion(),
+};
+// Bras à deux segments : sh (épaule, enfant du buste), el (coude, plie autour de x),
+// hand (paume). target et pole sont dans le repère du buste.
+function armIK(sh, el, hand, target, pole) {
+  const E = el.position, H = hand.position, I = _ik;
+  const t = I.t.copy(target).sub(sh.position);
+  const L1 = E.length(), L2 = H.length();
+  const d = Math.min(t.length(), (L1 + L2) * 0.995);
+  // |E + Rx(β)·H|² = L1² + L2² + 2(Ex·Hx + Ey·Hy·cosβ)  (Ez = Hz = 0)
+  const c = clamp((d * d - L1 * L1 - L2 * L2 - 2 * E.x * H.x) / (2 * E.y * H.y), -1, 1);
+  const beta = clamp(Math.acos(c), 0.04, 2.6);
+  const cb = Math.cos(beta), sb = Math.sin(beta);
+  const w = I.w.set(E.x + H.x, E.y + H.y * cb, E.z + H.y * sb).normalize();
+  t.normalize();
+  const q = I.q.setFromUnitVectors(w, t);
+  // vrille autour de l'axe épaule→main : le coude se place du côté du « pôle »
+  const e = I.e.copy(E).applyQuaternion(q);
+  const ep = I.a.copy(e).addScaledVector(t, -e.dot(t)), pp = I.b.copy(pole).addScaledVector(t, -pole.dot(t));
+  if (ep.lengthSq() > 1e-6 && pp.lengthSq() > 1e-6) {
+    ep.normalize(); pp.normalize();
+    const ang = Math.atan2(I.e.crossVectors(ep, pp).dot(t), ep.dot(pp));
+    q.premultiply(I.q2.setFromAxisAngle(t, ang));
+  }
+  sh.quaternion.copy(q);
+  el.rotation.set(beta, 0, 0);
+}
+const _poleR = new THREE.Vector3(0.75, -0.55, 0.35).normalize(), _poleL = new THREE.Vector3(-0.8, -0.5, 0.1).normalize();
+const _hold = { q0: new THREE.Quaternion(), q1: new THREE.Quaternion(), g: new THREE.Vector3(), lt: new THREE.Vector3(), inv: new THREE.Matrix4(), v: new THREE.Vector3() };
+// h : { g: [x,y,z] paume droite (repère perso), yaw, pitch, roll, fore: 0..1 poids main gauche, lt: cible main gauche alternative }
+function solveHold(ch, h) {
+  const P = ch.parts, held = ch.held, spec = HOLD[ch.item.id];
+  if (!held || !spec) return;
+  const T = P.torso, I = _ik;
+  T.updateMatrix();
+  const inv = _hold.inv.copy(T.matrix).invert();
+  // bras droit : paume sur la poignée
+  const g = _hold.g.set(h.g[0], h.g[1], h.g[2]).applyMatrix4(inv);
+  armIK(P.shR, P.elR, P.hand, g, _poleR);
+  // orientation de l'arme : direction voulue (repère perso) ramenée dans le repère de la main
+  I.qg.setFromEuler(I.eu.set(h.pitch, h.yaw, h.roll));
+  P.elR.updateMatrix(); P.hand.updateMatrix();
+  const qh = I.qi.copy(T.quaternion).multiply(P.shR.quaternion).multiply(P.elR.quaternion).multiply(P.hand.quaternion);
+  held.quaternion.copy(qh.invert()).multiply(I.qg);
+  held.scale.setScalar(HOLD_SCALE);
+  // la poignée (et non l'origine de l'arme) vient dans la paume
+  held.position.set(-spec.grip[0], -spec.grip[1], -spec.grip[2]).multiplyScalar(HOLD_SCALE).applyQuaternion(held.quaternion);
+  if (h.kick) held.position.add(I.d.set(0, 0, h.kick).applyQuaternion(held.quaternion));
+  // bras gauche : garde-main (ou cible imposée : chargeur, ceinture…)
+  if (!spec.fore && !h.lt) return;
+  const k = h.fore ?? 1;
+  if (k <= 0.001) return;
+  const f = I.f;
+  if (spec.fore) f.set(spec.fore[0] - spec.grip[0], spec.fore[1] - spec.grip[1], spec.fore[2] - spec.grip[2]).multiplyScalar(HOLD_SCALE).applyQuaternion(I.qg).add(_hold.v.set(h.g[0], h.g[1], h.g[2]));
+  if (h.lt) f.lerp(_hold.lt.set(h.lt[0], h.lt[1], h.lt[2]), spec.fore ? h.ltK : 1);
+  f.applyMatrix4(inv);
+  if (k >= 0.999) { armIK(P.shL, P.elL, _palmL(P), f, _poleL); return; }
+  // mélange avec la pose libre (balancier) : on interpole les quaternions
+  const q0 = _hold.q0.copy(P.shL.quaternion), b0 = P.elL.rotation.x;
+  armIK(P.shL, P.elL, _palmL(P), f, _poleL);
+  P.shL.quaternion.slerpQuaternions(q0, _hold.q1.copy(P.shL.quaternion), k);
+  P.elL.rotation.x = lerp(b0, P.elL.rotation.x, k);
+}
+// paume gauche : symétrique de la droite (le mannequin n'a de pivot « main » qu'à droite)
+function _palmL(P) {
+  if (P.palmL) return P.palmL;
+  const o = new THREE.Object3D(); o.position.set(-P.hand.position.x, P.hand.position.y, P.hand.position.z); o.userData.palmL = true;
+  P.palmL = o; return o; // pas ajouté à la scène : seule sa position sert au calcul
+}
+
 function animateChar(ch, dt) {
   const P = ch.parts, m = ch.mesh;
   // ordre yaw→pitch→roulis : l'inclinaison de chute/planeur se fait dans le
@@ -8883,9 +9270,11 @@ function animateChar(ch, dt) {
   }
   const it = ch.item;
   const aimP = ch.isPlayer ? ch.pitch * 0.8 : 0;
+  let holdNow = null; // pose d'arme à résoudre en fin d'animation (après accroupi, glissade…)
   if (it && it.kind === 'weapon' && it.id === 'pickaxe') {
     // PIOCHE : portée le manche incliné vers l'avant et le haut, tête devant ; le coup part en diagonale
     // (de l'épaule droite, en haut, vers la hanche gauche, en bas) avec rotation du buste et fouetté du poignet.
+    if (ch.swing > 0) ch.restPk = 0; // après un coup, la pioche reste un moment en garde
     const s = ch.swing;
     const eq = ch.equipT > 0 ? clamp(ch.equipT / (ch.equipDur || 0.3), 0, 1) : 0;
     let ang, roll, el, tilt, hroll = 0.5, twist = 0, lean = 0, dip = 0;
@@ -8913,7 +9302,12 @@ function animateChar(ch, dt) {
       lean = -0.16 * eh + 0.16 * recE + 0.1 * impE;        // le buste plonge dans la frappe, se relève au rebond
       dip = 0.05 * Math.max(0, eh - recE);                 // petit tassement des jambes pendant le coup
     } else {
-      ang = lerp(0.55 + sw * 0.25, 2.3, eq); roll = 0.12; el = 0.4; tilt = 2.0;
+      // au repos la pioche se cale sur l'épaule (coude plié, manche vers l'arrière) ;
+      // en marchant elle redescend devant, prête à frapper, et suit le pas
+      const rest = (1 - Math.min(1, ch.ampS * 2.5)) * (ch.restPk = lerp(ch.restPk || 0, 1, 1 - Math.exp(-dt * 3)));
+      const br = Math.sin(gameT * 1.6) * 0.03;
+      ang = lerp(lerp(0.5 + sw * 0.3 + run * 0.25, 0.32 + br, rest), 2.3, eq); roll = lerp(0.12, 0.28, rest);
+      el = lerp(0.45 + run * 0.35, 1.75, rest); tilt = lerp(2.0, 2.15, rest); hroll = lerp(0.5, 0.2, rest);
     }
     P.shR.rotation.set(ang - el * 0.4, 0, roll); P.elR.rotation.set(el, 0, 0);
     P.shL.rotation.set(-ap * armA, 0, -armOut); P.elL.rotation.set(elBase + Math.max(0, -ap) * 0.45 * amp, 0, 0);
@@ -8922,28 +9316,49 @@ function animateChar(ch, dt) {
     if (lean) P.torso.rotation.x += lean;
     if (dip) m.position.y -= dip;
   } else if (it && it.kind === 'weapon') {
-    let rel = 0, tilt = 0, low = 0, k = 0, eq = 0;
-    if (ch.reloading > 0) { const tot = WEAPONS[it.id].reload * RAR[it.rarity].reload; const rp = 1 - ch.reloading / tot; k = Math.sin(clamp(rp, 0, 1) * Math.PI); rel = k * 0.35; tilt = k * 0.9; }
-    // CHANGEMENT D'ARME : l'arme descend le long de la cuisse, pivote (on la
-    // retourne en main) puis remonte en position de tir.
-    if (ch.equipT > 0) { low = (ch.equipT / (ch.equipDur || 0.3)) * 1.2; eq = Math.sin(clamp(1 - ch.equipT / (ch.equipDur || 0.3), 0, 1) * Math.PI); }
-    // recul visible à chaque tir (joueur ET bots) : le bras et l'arme partent en arrière
-    const kick = (ch.shotKick || 0) * 0.32;
-    // balancement de l'arme en marchant (comme dans la vidéo) : le canon suit le pas
-    const sway = sw * 0.15;
-    // épaule abaissée de la flexion du coude : l'avant-bras (et donc le canon) garde
-    // exactement la même direction, mais l'arme est tenue près du corps, coude plié
-    const eR = 0.55, eL = 0.45 + k * 0.6;
-    P.shR.rotation.set(Math.PI / 2 + aimP - rel - low + kick - sway - eR, 0, eq * 0.25); P.elR.rotation.set(eR + kick * 0.4, 0, 0);
-    if (k > 0) P.shL.rotation.set(Math.PI / 2 + aimP - 0.1 - k * 1.5 - eL, 0, -0.55 + k * 0.45); // left hand goes to the belt for a new mag
-    else P.shL.rotation.set(Math.PI / 2 + aimP - 0.1 - low + kick - sway - eL, 0, -0.55 - eq * 0.2);
-    P.elL.rotation.set(eL, 0, 0);
-    // l'arme reste pointée vers la cible : on annule l'inclinaison du buste et on
-    // réduit sa rotation (les bras sont portés par le torse)
-    P.shR.rotation.x -= lean; P.shL.rotation.x -= lean; P.torso.rotation.y *= 0.35;
-    // SPRINT arme en main : arme abaissée en travers du corps, coudes repliés
-    if (ch.sprint && k === 0) { const lo = run * 0.8; P.shR.rotation.x -= lo; P.shL.rotation.x -= lo; P.elR.rotation.x += lo * 0.4; P.elL.rotation.x += lo * 0.4; }
-    if (ch.held) { ch.held.rotation.z = tilt + sw * 0.06 + (ch.sprint ? run * 0.5 : 0); ch.held.rotation.x = eq * 0.8; ch.held.position.z = kick * 0.3; ch.held.position.y = -sway * 0.2; }
+    // ARMES À FEU : tenues à deux mains (voir solveHold). On décide ici la pose de
+    // l'arme dans le repère du personnage ; les bras suivent par cinématique inverse.
+    const spec = HOLD[it.id] || HOLD.ar;
+    const H = ch.holdS || (ch.holdS = { g: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, fore: 1, lt: null, ltA: [0, 0, 0], ltK: 0, kick: 0 });
+    let k = 0, rp = 0;
+    if (ch.reloading > 0) { const tot = WEAPONS[it.id].reload * RAR[it.rarity].reload; rp = clamp(1 - ch.reloading / tot, 0, 1); k = Math.sin(rp * Math.PI); }
+    const eqK = ch.equipT > 0 ? clamp(ch.equipT / (ch.equipDur || 0.3), 0, 1) : 0, eqE = eqK * eqK * (3 - 2 * eqK); // 1 = l'arme sort à peine
+    const kick = ch.shotKick || 0;
+    const a = ch.adsS = lerp(ch.adsS || 0, ch.isPlayer && ch.ads ? 1 : 0, 1 - Math.exp(-dt * 12)); // épaulé (visée)
+    const spr = ch.sprint && k === 0 ? run : 0, low = spec.low ? 1 : 0;
+    // position « prêt à tirer » : crosse calée sous l'aisselle, canon devant ; en visée la crosse monte à l'épaule
+    let gx = lerp(0.15, 0.11, a), gy = lerp(1.37, 1.43, a) - low * 0.12, gz = lerp(-0.2, -0.14, a);
+    let pitch = aimP, yaw = lerp(0.12, 0.05, a), roll = 0;
+    // le pas fait vivre l'arme : petit roulis et balancement vertical
+    gy += sw * 0.018 * (1 - a) + Math.sin(gameT * 1.7) * 0.004; yaw += sw * 0.035 * (1 - a); roll += sw * 0.04 * (1 - a);
+    // l'arme pivote autour de l'épaule droite pour suivre la visée verticale
+    { const dy = gy - 1.5, dz = gz - 0.05, c = Math.cos(aimP), s2 = Math.sin(aimP); gy = 1.5 + dy * c - dz * s2; gz = 0.05 + dy * s2 + dz * c; }
+    // SPRINT : arme abaissée en travers du buste, canon vers le sol à gauche
+    if (spr > 0) { gx = lerp(gx, 0.13, spr); gy = lerp(gy, 1.22, spr); gz = lerp(gz, -0.16, spr); pitch = lerp(pitch, -0.6, spr); yaw = lerp(yaw, 0.75, spr); roll = lerp(roll, 0.55, spr); }
+    // RECHARGE : l'arme penche vers l'intérieur et descend un peu
+    if (k > 0) { gy -= k * 0.06; gz += k * 0.04; roll += k * 0.75; pitch += k * 0.18; yaw += k * 0.12; }
+    // DÉGAINÉ : l'arme part de la cuisse droite, canon vers le sol, et remonte
+    if (eqE > 0) { gx = lerp(gx, 0.27, eqE); gy = lerp(gy, 1.02, eqE); gz = lerp(gz, -0.02, eqE); pitch = lerp(pitch, -1.25, eqE); roll = lerp(roll, 0.5, eqE); yaw = lerp(yaw, -0.1, eqE); }
+    // RECUL : l'arme part en arrière et se relève, puis revient
+    gz += kick * 0.07; pitch += kick * 0.14; gy += kick * 0.015;
+    H.g[0] = gx; H.g[1] = gy; H.g[2] = gz; H.pitch = pitch; H.yaw = yaw; H.roll = roll; H.kick = 0;
+    H.fore = 1 - eqE; H.lt = null; H.ltK = 0;
+    // main gauche pendant la recharge : garde-main → chargeur → ceinture (nouveau chargeur) → chargeur → garde-main
+    if (k > 0 && spec.fore) {
+      const mx = gx - 0.02, my = gy - 0.2, mz = gz - 0.16, bx = -0.17, by = 1.02, bz = -0.02;
+      let u = 0, w = 1;
+      if (rp < 0.25) { w = rp / 0.25; } else if (rp < 0.5) u = (rp - 0.25) / 0.25; else if (rp < 0.75) u = 1 - (rp - 0.5) / 0.25; else w = 1 - (rp - 0.75) / 0.25;
+      u = u * u * (3 - 2 * u);
+      H.ltA[0] = lerp(mx, bx, u); H.ltA[1] = lerp(my, by, u); H.ltA[2] = lerp(mz, bz, u); H.lt = H.ltA; H.ltK = w;
+    }
+    // buste de profil (épaule gauche en avant) : la main gauche atteint le garde-main ;
+    // la tête compense et regarde droit devant
+    const twist = lerp(-0.6, -0.68, a) * (1 - spr * 0.55) * (1 - eqE * 0.6);
+    P.torso.rotation.y = P.torso.rotation.y * 0.35 + twist;
+    P.head.rotation.y -= twist * 0.9;
+    // bras gauche libre (balancier) : sert de pose de départ pendant le dégainé
+    P.shL.rotation.set(-ap * armA, 0, -armOut); P.elL.rotation.set(elBase + Math.max(0, -ap) * 0.45 * amp, 0, 0);
+    holdNow = H;
   } else if (it) {
     if (ch.using) {
       // SOIN : l'objet remonte devant le torse, la tête s'incline dessus,
@@ -8960,18 +9375,20 @@ function animateChar(ch, dt) {
     P.shR.rotation.set(ap * armA, 0, armOut); P.shL.rotation.set(-ap * armA, 0, -armOut);
     P.elR.rotation.set(elBase + Math.max(0, ap) * 0.45 * amp, 0, 0); P.elL.rotation.set(elBase + Math.max(0, -ap) * 0.45 * amp, 0, 0);
   }
-  if (buildMode && ch.isPlayer) { P.shR.rotation.set(0.7, 0, 0); P.elR.rotation.set(0.6, 0, 0); P.shL.rotation.set(0.7, 0, -0.3); P.elL.rotation.set(0.6, 0, 0); }
+  if (buildMode && ch.isPlayer) { holdNow = null; P.shR.rotation.set(0.7, 0, 0); P.elR.rotation.set(0.6, 0, 0); P.shL.rotation.set(0.7, 0, -0.3); P.elL.rotation.set(0.6, 0, 0); }
   // glissade : jambe avant tendue, l'autre repliée dessous
   if (ch.crouch && ch.slideT > 0) { m.position.y -= 0.55; P.hipL.rotation.x = 1.25; P.kneeL.rotation.x = -0.15; P.hipR.rotation.x = 0.9; P.kneeR.rotation.x = -1.4; P.torso.rotation.x = -0.45; }
   // accroupi : cuisses vers l'avant, genoux pliés (les pieds restent sous le corps)
   else if (ch.crouch) { m.position.y -= 0.32; P.hipL.rotation.x += 0.95; P.hipR.rotation.x += 0.95; P.kneeL.rotation.x -= 1.65; P.kneeR.rotation.x -= 1.65; P.torso.rotation.x = -0.3; }
   if (ch.downed) { // à terre : à plat ventre, on rampe en tirant sur les bras
+    holdNow = null;
     const cr = Math.sin(gameT * 6 + ch.pos.x) * Math.min(1, hs / 1.5);
     m.rotation.x = -1.32; m.position.y += 0.32; P.torso.rotation.set(0, 0, 0);
     P.shR.rotation.set(2.6 + cr * 0.5, 0, -0.25); P.shL.rotation.set(2.6 - cr * 0.5, 0, 0.25); P.elR.rotation.set(0.5, 0, 0); P.elL.rotation.set(0.5, 0, 0);
     P.hipL.rotation.set(-cr * 0.35, 0, 0.12); P.hipR.rotation.set(cr * 0.35, 0, -0.12); P.kneeL.rotation.x = -0.3; P.kneeR.rotation.x = -0.3;
     P.head.rotation.set(-0.9, 0, 0);
   } else if (ch.reviving) { // genou à terre, mains posées sur le blessé
+    holdNow = null;
     m.position.y -= 0.32; P.hipL.rotation.x = 1.4; P.kneeL.rotation.x = -1.5; P.hipR.rotation.x = 0.2; P.kneeR.rotation.x = -2.0; P.torso.rotation.x = -0.35;
     const pu = Math.sin(gameT * 9) * 0.1; P.shR.rotation.set(1.3 + pu, 0, 0); P.shL.rotation.set(1.3 - pu, 0, 0); P.elR.rotation.set(0.6, 0, 0); P.elL.rotation.set(0.6, 0, 0);
   }
@@ -8984,24 +9401,28 @@ function animateChar(ch, dt) {
     P.torso.rotation.x -= 0.14 * w * mv;
     if (!ch.ads && !ch.using) { P.shL.rotation.z -= 0.32 * w; P.shR.rotation.z += 0.32 * w; }
   }
-  if (ch.throwAnim > 0) { const k = clamp(ch.throwAnim / 0.35, 0, 1); P.shR.rotation.set(0.5 + 2.6 * k * k, 0, 0.15); P.elR.rotation.set(0.2 + 0.9 * k, 0, 0); P.torso.rotation.y += 0.5 * (k - 0.4); }
+  if (ch.throwAnim > 0) { holdNow = null; const k = clamp(ch.throwAnim / 0.35, 0, 1); P.shR.rotation.set(0.5 + 2.6 * k * k, 0, 0.15); P.elR.rotation.set(0.2 + 0.9 * k, 0, 0); P.torso.rotation.y += 0.5 * (k - 0.4); }
   if (ch.rollT > 0 && !ch.inWater) { // ROULADE : corps en boule, un tour complet dans le sens du déplacement
     const k = 1 - ch.rollT / DODGE_T, e = k * k * (3 - 2 * k) * Math.PI * 2, tu = Math.sin(Math.PI * Math.min(1, k * 1.05)), fr = Math.abs(ch.rollF) >= Math.abs(ch.rollS), an = -e * Math.sign((fr ? ch.rollF : ch.rollS) || 1), H = 0.78;
     if (fr) m.rotation.x = an; else m.rotation.z = an;
+    holdNow = null;
     const off = H * Math.sin(an), y = H * (1 - Math.cos(an)) - 0.42 * tu;
     if (fr) { m.position.x -= Math.sin(ch.yaw) * off; m.position.z -= Math.cos(ch.yaw) * off; } else { m.position.x += Math.cos(ch.yaw) * off; m.position.z -= Math.sin(ch.yaw) * off; }
     m.position.y += y;
     P.hipL.rotation.set(2.0 * tu, 0, 0); P.hipR.rotation.set(1.8 * tu, 0, 0); P.kneeL.rotation.x = -2.2 * tu; P.kneeR.rotation.x = -2.1 * tu; P.torso.rotation.set(-0.75 * tu, 0, 0); P.head.rotation.set(-0.5 * tu, 0, 0);
     P.shL.rotation.set(1.2 * tu, 0, 0.2); P.shR.rotation.set(1.2 * tu, 0, -0.2); P.elL.rotation.set(1.5 * tu, 0, 0); P.elR.rotation.set(1.5 * tu, 0, 0);
   } else if (ch.climb) { // ESCALADE : mains sur le rebord, traction, une jambe passe
-    const k = clamp(ch.climb.t / ch.climb.dur, 0, 1), a = lerp(2.9, 0.5, k); P.hand.visible = false;
+    const k = clamp(ch.climb.t / ch.climb.dur, 0, 1), a = lerp(2.9, 0.5, k); P.hand.visible = false; holdNow = null;
     P.shL.rotation.set(a, 0, -0.2); P.shR.rotation.set(a, 0, 0.2); P.elL.rotation.set(0.9 * Math.sin(Math.PI * k), 0, 0); P.elR.rotation.set(0.9 * Math.sin(Math.PI * k), 0, 0);
     P.hipL.rotation.x = 1.5 * Math.sin(Math.PI * clamp(k * 1.2, 0, 1)); P.kneeL.rotation.x = -1.7 * Math.sin(Math.PI * clamp(k * 1.2, 0, 1)); P.hipR.rotation.x = -0.2; P.kneeR.rotation.x = -0.5 * (1 - k); P.torso.rotation.x = -0.35 * Math.sin(Math.PI * k); P.head.rotation.set(0.2 * (1 - k), 0, 0);
   } else if (ch.zip) { // TYROLIENNE : suspendu par les deux mains
-    const s = Math.sin(gameT * 3) * 0.12; P.hand.visible = false; P.shL.rotation.set(3.02, 0, 0.12); P.shR.rotation.set(3.02, 0, -0.12); P.elL.rotation.set(0.1, 0, 0); P.elR.rotation.set(0.1, 0, 0);
+    const s = Math.sin(gameT * 3) * 0.12; P.hand.visible = false; holdNow = null; P.shL.rotation.set(3.02, 0, 0.12); P.shR.rotation.set(3.02, 0, -0.12); P.elL.rotation.set(0.1, 0, 0); P.elR.rotation.set(0.1, 0, 0);
     P.hipL.rotation.set(0.35 + s, 0, 0); P.hipR.rotation.set(0.1 - s, 0, 0); P.kneeL.rotation.x = -0.6; P.kneeR.rotation.x = -0.35; P.torso.rotation.set(0.1, 0, 0); m.rotation.z = s * 0.35;
   } else if (ch.mode === 'ground' && m.rotation.z) m.rotation.z = 0;
   if (ch.hurtT > 0) { ch.hurtT -= dt; }
+  // armes à feu : les deux mains se posent sur l'arme (en dernier : tient compte du buste final)
+  if (holdNow) solveHold(ch, holdNow);
+  else if (ch.held && ch.held.scale.x === HOLD_SCALE && !(it && it.kind === 'weapon' && it.id === 'pickaxe')) { ch.held.scale.setScalar(1); ch.held.position.set(0, 0, 0); ch.held.quaternion.identity(); }
   // traînée de frappe : arc lumineux qui suit la tête de la pioche
   updatePickTrail(ch, dt);
 }
@@ -9768,9 +10189,28 @@ function updateWorld(dt) {
     if (L.vel.lengthSq() > 0.01 || L.pos.y > lTh + 0.05 || lUnder) {
       L.vel.y -= 20 * dt; L.pos.addScaledVector(L.vel, dt);
       let gy = lUnder ? -1e9 : lTh;
-      queryCols(L.pos.x, L.pos.z, 0.5, tmpCols);
-      for (const c of tmpCols) if (c.type === 'box' && L.pos.x > c.minX && L.pos.x < c.maxX && L.pos.z > c.minZ && L.pos.z < c.maxZ && c.maxY <= L.pos.y + 0.5 && c.maxY > gy) gy = c.maxY;
-      if (L.pos.y <= gy) { L.pos.y = gy; L.vel.set(0, 0, 0); }
+      queryCols(L.pos.x, L.pos.z, 0.6, tmpCols);
+      for (const c of tmpCols) {
+        if (!c.alive || c.type !== 'box' || c.passable) continue;
+        const top = colTop(c, L.pos.x, L.pos.z);
+        if (top <= L.pos.y + 0.5 && colOver(c, L.pos.x, L.pos.z, 0)) { if (top > gy) gy = top; continue; }
+        // l'objet bute sur les murs et rebondit au lieu de les traverser
+        if (L.pos.y + 0.5 > c.minY && L.pos.y < top && colPush(c, L.pos.x, L.pos.z, 0.3)) {
+          L.pos.x += _push.x; L.pos.z += _push.z;
+          const l = Math.hypot(_push.x, _push.z) || 1, nx = _push.x / l, nz = _push.z / l, vn = L.vel.x * nx + L.vel.z * nz;
+          if (vn < 0) { L.vel.x -= 1.5 * vn * nx; L.vel.z -= 1.5 * vn * nz; }
+        }
+      }
+      if (L.pos.y <= gy) {
+        L.pos.y = gy;
+        if (L.vel.y < -3) { L.vel.y *= -0.35; L.vel.x *= 0.6; L.vel.z *= 0.6; } // rebond
+        else {
+          // au sol : glisse et freine ; sur une pente raide, il dévale doucement
+          L.vel.y = 0; L.vel.x *= Math.max(0, 1 - dt * 6); L.vel.z *= Math.max(0, 1 - dt * 6);
+          if (gy === lTh && !lUnder) { const gx = terrainH(L.pos.x + 0.5, L.pos.z) - terrainH(L.pos.x - 0.5, L.pos.z), gz = terrainH(L.pos.x, L.pos.z + 0.5) - terrainH(L.pos.x, L.pos.z - 0.5); if (gx * gx + gz * gz > 0.36) { L.vel.x -= gx * 6 * dt; L.vel.z -= gz * 6 * dt; } }
+          if (L.vel.lengthSq() < 0.02) L.vel.set(0, 0, 0);
+        }
+      }
     }
     L.model.rotation.y += dt * 1.4;
     L.model.position.y = 0.55 + Math.sin(L.t * 2.2) * 0.1;
@@ -10624,6 +11064,7 @@ function step(dt) {
   // dérive des nuages au vent (retour en boucle de l'autre côté du ciel)
   for (const c of clouds) { c.position.x += c.userData.wind * dt; if (c.position.x > 1180) c.position.x = -1180; }
   updateParticles(dt);
+  updateDebris(dt); processCollapse();
   updateDrops(dt);
   updateLightPool();
   updateWeak(dt);
@@ -10679,7 +11120,7 @@ window.render_game_to_text = () => JSON.stringify({
   alive: chars.filter((c) => c.alive && !c.hench).length, storm: { phase: storm.phase, r: Math.round(storm.r), stage: storm.stage }, builds: builds.size,
 });
 window.__game = { rocks, clouds, get play() { return play; }, fx, flora, grass, doors, structs, rebuildHouse, towers, outline,
-  ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, colsAt: (x, z, r) => { const o = []; queryCols(x, z, r, o); return o.filter((c) => c.alive !== false).map((c) => ({ kind: c.kind, type: c.type, minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, minY: c.minY, maxY: c.maxY, passable: !!c.passable })); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
+  ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, resetEdit, debris, explodeAt, get debrisAwake() { return debAwake; }, colsRaw: (x, z, r) => queryCols(x, z, r, []).filter((c) => c.alive !== false), exitVehicle, colsAt: (x, z, r) => { const o = []; queryCols(x, z, r, o); return o.filter((c) => c.alive !== false).map((c) => ({ kind: c.kind, type: c.type, minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, minY: c.minY, maxY: c.maxY, passable: !!c.passable })); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
   PHASES, stormDamageFor, get playerTotal() { return PLAYER_TOTAL; }, propCols, binds: BIND, settings: SET, get busEnded() { return bus.ended; }, matGain, matFlights: () => matFlights.length, pickTrailPool, goDown, reviveChar, canGoDown, ping, pingAhead, get marker() { return marker; },
   // capture libre (QA visuelle) : rendu depuis un point de vue arbitraire
   FEEL, SET, SND, UI, beginTop1, showElimCard, pickToast, uiShieldBreak, bulletImpact, updateFeel, bulletWhiz, audioInfo, sfx,

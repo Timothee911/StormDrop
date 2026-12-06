@@ -4,7 +4,7 @@ export const ACTIONS = [
   ['jump', 'Sauter / planeur', 'Space'], ['sprint', 'Sprinter', 'ShiftLeft'], ['crouch', 'S\u2019accroupir / glisser', 'KeyF'], ['dodge', 'Roulade', 'AltLeft'],
   ['interact', 'Interagir / véhicule', 'KeyE'], ['reload', 'Recharger', 'KeyR'], ['buildToggle', 'Mode construction', 'KeyQ'],
   ['wall', 'Mur', 'KeyZ'], ['floor', 'Sol', 'KeyX'], ['ramp', 'Rampe', 'KeyC'], ['cone', 'Toit', 'KeyV'],
-  ['edit', 'Éditer une pièce', 'KeyG'], ['matCycle', 'Changer de matériau', 'KeyT'], ['shoulder', 'Changer d\u2019épaule', 'KeyH'],
+  ['edit', 'Éditer une pièce', 'KeyG'], ['editReset', 'Réinitialiser une pièce éditée', 'KeyY'], ['matCycle', 'Changer de matériau', 'KeyT'], ['shoulder', 'Changer d\u2019épaule', 'KeyH'],
   ['emote', 'Emote', 'KeyB'], ['map', 'Grande carte', 'KeyM'], ['marker', 'Ping / marqueur', 'KeyN'],
 ];
 export const DEFAULTS = { sens: 1, adsSens: 1, fov: 80, volume: 0.8, music: 0.5, quality: 'haute', viewDist: 1, outline: 1, outlineW: 1, fx: 1, camFx: 1, binds: Object.fromEntries(ACTIONS.map((a) => [a[0], a[2]])) };

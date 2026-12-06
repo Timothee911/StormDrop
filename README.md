@@ -126,6 +126,37 @@ Refaite pour se rapprocher de la Grotte du Chapitre 2 Saison 2 :
   - passage nage, pataugeage, terre ferme ;
   - flocons et empreintes dans la neige.
 
+## Physique des objets et réinitialisation d'édition
+
+- **Débris solides** : tout ce qui se casse éclate en morceaux qui volent, tournent, rebondissent sur le sol et contre les murs, glissent, se posent puis s'effacent au bout de quelques secondes. Ça vaut pour les murs, les portes, les constructions, les meubles, les arbres (bûches et branchages), les rochers et les voitures détruites (tôles arrachées). Ils partent dans le sens du choc : devant la lame du chasse-neige, ou dans le souffle d'une explosion. Tous les débris sont dessinés en un seul appel de rendu.
+- **Effondrement** : après chaque destruction, les pièces voisines vérifient qu'elles tiennent encore au sol par une chaîne de pièces (sol, socle, pilier ou appui indestructible). Ce qui ne tient plus s'écroule en débris, du bas vers le haut : sol suspendu, étage d'une maison défoncée, tour de construction dont on casse la base.
+- **Butin physique** : les objets au sol rebondissent, glissent et freinent, dévalent les pentes raides et butent sur les murs au lieu de les traverser.
+- **Souffle et chocs** : les explosions projettent butin et débris. Une voiture pousse devant elle ce qui traîne au sol.
+- **Touche « Réinitialiser une pièce éditée »** (<kbd>Y</kbd> par défaut, modifiable dans les réglages) : la pièce construite visée, ou celle en cours d'édition, retrouve sa forme pleine d'un coup. Sur mobile, c'est le bouton RÉINIT. en mode édition.
+- **Test dédié** (`qa-physics`) : sol qui tient sur un mur puis s'écroule, débris posés et jamais sous le terrain, butin qui ne traverse pas un mur, souffle d'explosion, réinitialisation d'une pièce éditée.
+
+## Voitures chasse-neige et collisions à la vraie forme
+
+- **Chasse-neige** : chaque voiture porte une lame jaune à l'avant (trois pans recourbés, bandes de danger, bras de poussée, gyrophare). Lancée à plus de 4 m/s, elle rase d'un seul coup tout ce qui se détruit : murs de maisons, portes, constructions des joueurs, meubles (lit compris), arbres et cactus. Elle continue sa route en ralentissant un peu à chaque choc. Les rochers, les coffres-forts, les socles et les murs indestructibles l'arrêtent toujours.
+- **La voiture monte sur les rebords bas** (socle de maison, perron, dalle jusqu'à 75 cm) au lieu d'y buter, et roule au niveau du plancher dans une maison défoncée.
+- **Véhicules en boîte orientée** : une voiture garée en biais n'a plus de bord invisible autour d'elle. On se colle à la carrosserie, les écrasements suivent sa vraie forme, et ses chocs contre le décor sont testés par axes séparateurs.
+- **Troncs, cactus et rochers ronds** : les arbres et cactus bloquent par un cercle à la taille du tronc, et non plus par un carré. Les rochers sont des ellipses bombées : on enjambe un petit rocher, un gros nous arrête sur sa pente raide.
+- **Test dédié** (`qa-plow-collisions`) : mur rasé d'un coup et voiture qui passe, mur indestructible qui arrête, voiture en diagonale sans mur invisible, écart au tronc, petit et gros rocher, et aucun personnage enfoncé dans un mur après 20 s de partie.
+
+## Prise en main des armes et des pioches
+
+- **Deux mains sur l'arme** : chaque arme à feu a une poignée et un garde-main repérés. Le bras droit se plie pour poser la paume sur la poignée, puis le bras gauche va chercher le garde-main ou la pompe du fusil à pompe (cinématique inverse à deux segments).
+- **Posture de tir** : crosse calée sous l'aisselle, épaule gauche en avant et tête droite vers la cible. En visée, l'arme monte à l'épaule. Elle suit la visée verticale en pivotant autour de l'épaule, et la pose reste juste quand on est accroupi ou penché.
+- **Gestes de l'arme** : au dégainé, l'arme part de la cuisse et remonte, et la main gauche la rejoint à la fin. Au recul, elle part en arrière puis revient. À la recharge, la main gauche va du chargeur à la ceinture puis revient, l'arme penchée. En sprint, l'arme est abaissée en travers du buste.
+- **Pioche** : au repos, le manche est posé sur l'épaule. En marchant, la pioche redescend devant, prête à frapper. Après un coup, elle reste un moment en garde.
+
+## Pioches redessinées : 18 modèles refaits de zéro
+
+- **Nouvelles silhouettes** : chaque pioche a été entièrement remodelée avec des profils tournés, des formes extrudées et biseautées, des tubes courbes et des poignées gainées. On y trouve un fer en arche pour la pioche de base, une hache à double biseau, une épée à tranchants néon, un katana au fil rose lumineux, un marteau cerclé de laiton, une faux, un trident, une ancre, une guitare, une raquette, une pelle à poignée en D, une spatule, une clé, un flambeau, une canne en sucre, une banane, un os et une pioche de glace.
+- **Lisibles de dos** : la tête de chaque outil est tournée vers la caméra, pour qu'on reconnaisse la pioche d'un joueur en le suivant.
+- **Métaux éclairés** : la métallicité est plafonnée, pour que l'acier ne paraisse pas noir faute de reflets d'environnement.
+- **Léger pour 50 joueurs** : les pièces de chaque modèle sont fusionnées par matériau et mises en cache. Une pioche se dessine en quelques appels, même quand toute la partie en porte une.
+
 ## L'Agence vivante : un trajet par garde, des pièces meublées
 
 - **Un trajet par garde** : Midas fait la ronde du hall, et ses six Ombres ont chacune leur zone : l'armurerie, la salle des serveurs, le 1er étage (bureau de Midas et bureaux des agents), le 2e, le 3e et le toit. Chacune part d'un point différent de son circuit et marche à sa propre allure.

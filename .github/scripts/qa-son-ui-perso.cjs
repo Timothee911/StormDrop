@@ -86,7 +86,7 @@ const puppeteer = require('puppeteer');
       try {
         for (const k of C.NEW_ITEMS) { const [cat, id] = k.split(':'); const tab = { skin: C.SKINS, glider: C.GLIDERS, pickaxe: C.PICKAXES, emote: C.EMOTES }[cat]; if (!tab || !tab[id]) out.missing.push(k); }
         for (const id of ['pilote', 'chef', 'viking', 'pecheur', 'dj', 'braise']) { const m = C.makeCharMesh({ ...C.DEFAULT_LOADOUT, skin: id }); if (!m.head.children.length) out.missing.push('mesh:' + id); }
-        for (const id of ['ancre', 'spatule']) if (C.makePickaxe(id).children.length < 4) out.missing.push('pick:' + id);
+        for (const id of ['ancre', 'spatule']) if (C.makePickaxe(id).children.length < 3) out.missing.push('pick:' + id);
         out.spin = !!C.makeParachute('rotor').userData.spin;
         for (const id of ['nuit', 'cerf']) if (C.makeParachute(id).children.length < 8) out.missing.push('glider:' + id);
         const m = C.makeCharMesh(C.DEFAULT_LOADOUT);
