@@ -4040,7 +4040,7 @@ function explodeAt(p, dmg, radius, attacker, wname) {
     }
   }
 }
-const _dir = new THREE.Vector3(), _o = new THREE.Vector3(), _mz = new THREE.Vector3(), _sA = new THREE.Vector3(), _sB = new THREE.Vector3(), _bw = new THREE.Vector3(), _hp = new THREE.Vector3();
+const _dir = new THREE.Vector3(), _o = new THREE.Vector3(), _mz = new THREE.Vector3(), _sA = new THREE.Vector3(), _sB = new THREE.Vector3(), _bw = new THREE.Vector3(), _hk = new THREE.Vector3();
 function spreadDir(base, s, out) {
   out.copy(base);
   if (s <= 0) return out;
@@ -4110,7 +4110,7 @@ function fire(ch, origin, dir, ads) {
       if (t.team !== undefined && t.team === ch.team) continue;
       if (t.shield > 0) shieldHit = true;
       const r = damageChar(t, dmg, ch, hit.head, W.name, true);
-      anyHit = true; headHit = headHit || hit.head; total += dmg; killed = killed || r; lastT = t; _hp.copy(hit.point);
+      anyHit = true; headHit = headHit || hit.head; total += dmg; killed = killed || r; lastT = t; _hk.copy(hit.point);
       fx.hit(hit.point, shieldHit);
     } else if (hit.type === 'struct') {
       damageStruct(hit.col, W.dmg * (W.pellets > 1 ? 0.9 : 1), ch);
@@ -4123,7 +4123,7 @@ function fire(ch, origin, dir, ads) {
       impactFX(hit, _dir, hit.type === 'terrain' ? groundMat(hit.point) : hit.type, null);
     }
   }
-  if (ch.isPlayer && anyHit) { stats.damage += total; if (headHit) stats.headshots++; showHitmarker(headHit, killed, shieldHit); dmgNumber(_hp, total, headHit ? (shieldHit ? 'head shield' : 'head') : shieldHit ? 'shield' : ''); }
+  if (ch.isPlayer && anyHit) { stats.damage += total; if (headHit) stats.headshots++; showHitmarker(headHit, killed, shieldHit); dmgNumber(_hk, total, headHit ? (shieldHit ? 'head shield' : 'head') : shieldHit ? 'shield' : ''); }
   sfxAt(W.sfx, muzzle, ch.isPlayer ? 0.9 : 0.8);
   if (ch.isPlayer || ch.pos.distanceToSquared(player.pos) < 6400) { flashT = 0.06; flashLight.position.copy(muzzle); flashLight.color.setHex(0xffc870); flashLight.distance = 10; flashLight.intensity = 12; fx.muzzle(muzzle, dir, it.id === 'shotgun' || it.id === 'sniper' ? 1.7 : it.id === 'smg' ? 0.8 : 1, ch.isPlayer); }
   if (ch.isPlayer) { const k = RR.recoil * (ads ? 0.7 : 1) * (ch.crouch ? 0.75 : 1); recoil += W.kick * k; recoilX += (MR() - 0.5) * 2 * W.kickX * k; }
@@ -4318,7 +4318,7 @@ function damageChar(t, dmg, attacker, head, wname, silent) {
   if (t.downed) { // à terre : plus de bouclier, chaque balle entame la jauge de saignement
     if (attacker && attacker !== t && attacker.team !== undefined && attacker.team === t.team) return false;
     t.downHp -= dmg; t.lastHitBy = attacker; t.hurtT = 0.3;
-    if (attacker && attacker.isPlayer && !silent) dmgNumber(_hp.copy(t.pos).add(_v2.set(0, 0.6, 0)), dmg, '');
+    if (attacker && attacker.isPlayer && !silent) dmgNumber(_hk.copy(t.pos).add(_v2.set(0, 0.6, 0)), dmg, '');
     if (t.downHp <= 0) { kill(t, attacker || t.downBy, wname); return true; }
     return false;
   }
@@ -4326,7 +4326,7 @@ function damageChar(t, dmg, attacker, head, wname, silent) {
   if (attacker && attacker !== t && attacker.team !== undefined && attacker.team === t.team) return false;
   if (t.rollT > 0) dmg *= 0.5; // roulade : moitié des dégâts
   let shieldHit = t.shield > 0; const orig = dmg;
-  if (attacker && attacker.isPlayer && !silent) dmgNumber(_hp.copy(t.pos).add(_v2.set(0, 1.6, 0)), orig, head ? 'head' : shieldHit ? 'shield' : '');
+  if (attacker && attacker.isPlayer && !silent) dmgNumber(_hk.copy(t.pos).add(_v2.set(0, 1.6, 0)), orig, head ? 'head' : shieldHit ? 'shield' : '');
   shieldHit = false;
   if (t.shield > 0) { const s = Math.min(t.shield, dmg); t.shield -= s; dmg -= s; shieldHit = true; if (t.shield <= 0) { if (t.isPlayer || fx.near(t.pos, 80)) fx.shieldBreak(t.pos); if (t.isPlayer || (attacker && attacker.isPlayer)) sfx('shieldbreak', 0.6); if (t.isPlayer) uiShieldBreak(); } }
   t.hp -= dmg;
@@ -8662,6 +8662,101 @@ function stepSound(ch) {
   const b = biomeAt(ch.pos.x, ch.pos.z);
   return b === 'snow' ? 'step_snow' : b === 'desert' ? 'step_sand' : 'step_grass';
 }
+// =====================================================================
+// PRISE EN MAIN DES ARMES : cinématique inverse des bras.
+// La pose de l'arme est décidée dans le repère du personnage (position de la
+// poignée, direction du canon) ; le bras droit se plie pour amener la paume sur
+// la poignée pistolet, l'arme est orientée vers la cible, puis le bras gauche
+// va chercher le garde-main. Les deux mains tiennent vraiment l'arme, quelle que
+// soit l'inclinaison du buste (accroupi, pas, recul).
+// =====================================================================
+// grip : paume droite ; fore : main gauche (null = arme tenue à une main) — repère de l'arme
+const HOLD = {
+  ar:      { grip: [0, -0.15, 0.15], fore: [0, -0.07, -0.36] },
+  smg:     { grip: [0, -0.13, 0.07], fore: [0, -0.1, -0.36] },
+  shotgun: { grip: [0, -0.15, 0.16], fore: [0, -0.07, -0.3] },
+  sniper:  { grip: [0, -0.14, 0.13], fore: [0, -0.07, -0.34] },
+  drum:    { grip: [0, -0.15, 0.1],  fore: [0, -0.12, -0.4] },
+  minigun: { grip: [0, -0.16, 0.18], fore: [0, 0.14, -0.08], low: 1 },
+  scar:    { grip: [0, -0.15, 0.16], fore: [0, -0.05, -0.38] },
+  heavyar: { grip: [0, -0.16, 0.15], fore: [0, -0.05, -0.36] },
+  boombow: { grip: [0, -0.05, 0.09], fore: [0, -0.13, 0.1], bow: 1 },
+  grapple: { grip: [0, -0.15, 0.1],  fore: null },
+};
+const HOLD_SCALE = 0.86; // armes un peu réduites en main : proportions plus justes face au bras
+const _ik = {
+  t: new THREE.Vector3(), w: new THREE.Vector3(), e: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(),
+  q: new THREE.Quaternion(), q2: new THREE.Quaternion(), qi: new THREE.Quaternion(), m: new THREE.Matrix4(),
+  g: new THREE.Vector3(), f: new THREE.Vector3(), d: new THREE.Vector3(), eu: new THREE.Euler(0, 0, 0, 'YXZ'), qg: new THREE.Quaternion(),
+};
+// Bras à deux segments : sh (épaule, enfant du buste), el (coude, plie autour de x),
+// hand (paume). target et pole sont dans le repère du buste.
+function armIK(sh, el, hand, target, pole) {
+  const E = el.position, H = hand.position, I = _ik;
+  const t = I.t.copy(target).sub(sh.position);
+  const L1 = E.length(), L2 = H.length();
+  const d = Math.min(t.length(), (L1 + L2) * 0.995);
+  // |E + Rx(β)·H|² = L1² + L2² + 2(Ex·Hx + Ey·Hy·cosβ)  (Ez = Hz = 0)
+  const c = clamp((d * d - L1 * L1 - L2 * L2 - 2 * E.x * H.x) / (2 * E.y * H.y), -1, 1);
+  const beta = clamp(Math.acos(c), 0.04, 2.6);
+  const cb = Math.cos(beta), sb = Math.sin(beta);
+  const w = I.w.set(E.x + H.x, E.y + H.y * cb, E.z + H.y * sb).normalize();
+  t.normalize();
+  const q = I.q.setFromUnitVectors(w, t);
+  // vrille autour de l'axe épaule→main : le coude se place du côté du « pôle »
+  const e = I.e.copy(E).applyQuaternion(q);
+  const ep = I.a.copy(e).addScaledVector(t, -e.dot(t)), pp = I.b.copy(pole).addScaledVector(t, -pole.dot(t));
+  if (ep.lengthSq() > 1e-6 && pp.lengthSq() > 1e-6) {
+    ep.normalize(); pp.normalize();
+    const ang = Math.atan2(I.e.crossVectors(ep, pp).dot(t), ep.dot(pp));
+    q.premultiply(I.q2.setFromAxisAngle(t, ang));
+  }
+  sh.quaternion.copy(q);
+  el.rotation.set(beta, 0, 0);
+}
+const _poleR = new THREE.Vector3(0.75, -0.55, 0.35).normalize(), _poleL = new THREE.Vector3(-0.8, -0.5, 0.1).normalize();
+const _hold = { q0: new THREE.Quaternion(), q1: new THREE.Quaternion(), g: new THREE.Vector3(), lt: new THREE.Vector3(), inv: new THREE.Matrix4(), v: new THREE.Vector3() };
+// h : { g: [x,y,z] paume droite (repère perso), yaw, pitch, roll, fore: 0..1 poids main gauche, lt: cible main gauche alternative }
+function solveHold(ch, h) {
+  const P = ch.parts, held = ch.held, spec = HOLD[ch.item.id];
+  if (!held || !spec) return;
+  const T = P.torso, I = _ik;
+  T.updateMatrix();
+  const inv = _hold.inv.copy(T.matrix).invert();
+  // bras droit : paume sur la poignée
+  const g = _hold.g.set(h.g[0], h.g[1], h.g[2]).applyMatrix4(inv);
+  armIK(P.shR, P.elR, P.hand, g, _poleR);
+  // orientation de l'arme : direction voulue (repère perso) ramenée dans le repère de la main
+  I.qg.setFromEuler(I.eu.set(h.pitch, h.yaw, h.roll));
+  P.elR.updateMatrix(); P.hand.updateMatrix();
+  const qh = I.qi.copy(T.quaternion).multiply(P.shR.quaternion).multiply(P.elR.quaternion).multiply(P.hand.quaternion);
+  held.quaternion.copy(qh.invert()).multiply(I.qg);
+  held.scale.setScalar(HOLD_SCALE);
+  // la poignée (et non l'origine de l'arme) vient dans la paume
+  held.position.set(-spec.grip[0], -spec.grip[1], -spec.grip[2]).multiplyScalar(HOLD_SCALE).applyQuaternion(held.quaternion);
+  if (h.kick) held.position.add(I.d.set(0, 0, h.kick).applyQuaternion(held.quaternion));
+  // bras gauche : garde-main (ou cible imposée : chargeur, ceinture…)
+  if (!spec.fore && !h.lt) return;
+  const k = h.fore ?? 1;
+  if (k <= 0.001) return;
+  const f = I.f;
+  if (spec.fore) f.set(spec.fore[0] - spec.grip[0], spec.fore[1] - spec.grip[1], spec.fore[2] - spec.grip[2]).multiplyScalar(HOLD_SCALE).applyQuaternion(I.qg).add(_hold.v.set(h.g[0], h.g[1], h.g[2]));
+  if (h.lt) f.lerp(_hold.lt.set(h.lt[0], h.lt[1], h.lt[2]), spec.fore ? h.ltK : 1);
+  f.applyMatrix4(inv);
+  if (k >= 0.999) { armIK(P.shL, P.elL, _palmL(P), f, _poleL); return; }
+  // mélange avec la pose libre (balancier) : on interpole les quaternions
+  const q0 = _hold.q0.copy(P.shL.quaternion), b0 = P.elL.rotation.x;
+  armIK(P.shL, P.elL, _palmL(P), f, _poleL);
+  P.shL.quaternion.slerpQuaternions(q0, _hold.q1.copy(P.shL.quaternion), k);
+  P.elL.rotation.x = lerp(b0, P.elL.rotation.x, k);
+}
+// paume gauche : symétrique de la droite (le mannequin n'a de pivot « main » qu'à droite)
+function _palmL(P) {
+  if (P.palmL) return P.palmL;
+  const o = new THREE.Object3D(); o.position.set(-P.hand.position.x, P.hand.position.y, P.hand.position.z); o.userData.palmL = true;
+  P.palmL = o; return o; // pas ajouté à la scène : seule sa position sert au calcul
+}
+
 function animateChar(ch, dt) {
   const P = ch.parts, m = ch.mesh;
   // ordre yaw→pitch→roulis : l'inclinaison de chute/planeur se fait dans le
@@ -8883,9 +8978,11 @@ function animateChar(ch, dt) {
   }
   const it = ch.item;
   const aimP = ch.isPlayer ? ch.pitch * 0.8 : 0;
+  let holdNow = null; // pose d'arme à résoudre en fin d'animation (après accroupi, glissade…)
   if (it && it.kind === 'weapon' && it.id === 'pickaxe') {
     // PIOCHE : portée le manche incliné vers l'avant et le haut, tête devant ; le coup part en diagonale
     // (de l'épaule droite, en haut, vers la hanche gauche, en bas) avec rotation du buste et fouetté du poignet.
+    if (ch.swing > 0) ch.restPk = 0; // après un coup, la pioche reste un moment en garde
     const s = ch.swing;
     const eq = ch.equipT > 0 ? clamp(ch.equipT / (ch.equipDur || 0.3), 0, 1) : 0;
     let ang, roll, el, tilt, hroll = 0.5, twist = 0, lean = 0, dip = 0;
@@ -8913,7 +9010,12 @@ function animateChar(ch, dt) {
       lean = -0.16 * eh + 0.16 * recE + 0.1 * impE;        // le buste plonge dans la frappe, se relève au rebond
       dip = 0.05 * Math.max(0, eh - recE);                 // petit tassement des jambes pendant le coup
     } else {
-      ang = lerp(0.55 + sw * 0.25, 2.3, eq); roll = 0.12; el = 0.4; tilt = 2.0;
+      // au repos la pioche se cale sur l'épaule (coude plié, manche vers l'arrière) ;
+      // en marchant elle redescend devant, prête à frapper, et suit le pas
+      const rest = (1 - Math.min(1, ch.ampS * 2.5)) * (ch.restPk = lerp(ch.restPk || 0, 1, 1 - Math.exp(-dt * 3)));
+      const br = Math.sin(gameT * 1.6) * 0.03;
+      ang = lerp(lerp(0.5 + sw * 0.3 + run * 0.25, 0.32 + br, rest), 2.3, eq); roll = lerp(0.12, 0.28, rest);
+      el = lerp(0.45 + run * 0.35, 1.75, rest); tilt = lerp(2.0, 2.15, rest); hroll = lerp(0.5, 0.2, rest);
     }
     P.shR.rotation.set(ang - el * 0.4, 0, roll); P.elR.rotation.set(el, 0, 0);
     P.shL.rotation.set(-ap * armA, 0, -armOut); P.elL.rotation.set(elBase + Math.max(0, -ap) * 0.45 * amp, 0, 0);
@@ -8922,28 +9024,49 @@ function animateChar(ch, dt) {
     if (lean) P.torso.rotation.x += lean;
     if (dip) m.position.y -= dip;
   } else if (it && it.kind === 'weapon') {
-    let rel = 0, tilt = 0, low = 0, k = 0, eq = 0;
-    if (ch.reloading > 0) { const tot = WEAPONS[it.id].reload * RAR[it.rarity].reload; const rp = 1 - ch.reloading / tot; k = Math.sin(clamp(rp, 0, 1) * Math.PI); rel = k * 0.35; tilt = k * 0.9; }
-    // CHANGEMENT D'ARME : l'arme descend le long de la cuisse, pivote (on la
-    // retourne en main) puis remonte en position de tir.
-    if (ch.equipT > 0) { low = (ch.equipT / (ch.equipDur || 0.3)) * 1.2; eq = Math.sin(clamp(1 - ch.equipT / (ch.equipDur || 0.3), 0, 1) * Math.PI); }
-    // recul visible à chaque tir (joueur ET bots) : le bras et l'arme partent en arrière
-    const kick = (ch.shotKick || 0) * 0.32;
-    // balancement de l'arme en marchant (comme dans la vidéo) : le canon suit le pas
-    const sway = sw * 0.15;
-    // épaule abaissée de la flexion du coude : l'avant-bras (et donc le canon) garde
-    // exactement la même direction, mais l'arme est tenue près du corps, coude plié
-    const eR = 0.55, eL = 0.45 + k * 0.6;
-    P.shR.rotation.set(Math.PI / 2 + aimP - rel - low + kick - sway - eR, 0, eq * 0.25); P.elR.rotation.set(eR + kick * 0.4, 0, 0);
-    if (k > 0) P.shL.rotation.set(Math.PI / 2 + aimP - 0.1 - k * 1.5 - eL, 0, -0.55 + k * 0.45); // left hand goes to the belt for a new mag
-    else P.shL.rotation.set(Math.PI / 2 + aimP - 0.1 - low + kick - sway - eL, 0, -0.55 - eq * 0.2);
-    P.elL.rotation.set(eL, 0, 0);
-    // l'arme reste pointée vers la cible : on annule l'inclinaison du buste et on
-    // réduit sa rotation (les bras sont portés par le torse)
-    P.shR.rotation.x -= lean; P.shL.rotation.x -= lean; P.torso.rotation.y *= 0.35;
-    // SPRINT arme en main : arme abaissée en travers du corps, coudes repliés
-    if (ch.sprint && k === 0) { const lo = run * 0.8; P.shR.rotation.x -= lo; P.shL.rotation.x -= lo; P.elR.rotation.x += lo * 0.4; P.elL.rotation.x += lo * 0.4; }
-    if (ch.held) { ch.held.rotation.z = tilt + sw * 0.06 + (ch.sprint ? run * 0.5 : 0); ch.held.rotation.x = eq * 0.8; ch.held.position.z = kick * 0.3; ch.held.position.y = -sway * 0.2; }
+    // ARMES À FEU : tenues à deux mains (voir solveHold). On décide ici la pose de
+    // l'arme dans le repère du personnage ; les bras suivent par cinématique inverse.
+    const spec = HOLD[it.id] || HOLD.ar;
+    const H = ch.holdS || (ch.holdS = { g: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, fore: 1, lt: null, ltA: [0, 0, 0], ltK: 0, kick: 0 });
+    let k = 0, rp = 0;
+    if (ch.reloading > 0) { const tot = WEAPONS[it.id].reload * RAR[it.rarity].reload; rp = clamp(1 - ch.reloading / tot, 0, 1); k = Math.sin(rp * Math.PI); }
+    const eqK = ch.equipT > 0 ? clamp(ch.equipT / (ch.equipDur || 0.3), 0, 1) : 0, eqE = eqK * eqK * (3 - 2 * eqK); // 1 = l'arme sort à peine
+    const kick = ch.shotKick || 0;
+    const a = ch.adsS = lerp(ch.adsS || 0, ch.isPlayer && ch.ads ? 1 : 0, 1 - Math.exp(-dt * 12)); // épaulé (visée)
+    const spr = ch.sprint && k === 0 ? run : 0, low = spec.low ? 1 : 0;
+    // position « prêt à tirer » : crosse calée sous l'aisselle, canon devant ; en visée la crosse monte à l'épaule
+    let gx = lerp(0.15, 0.11, a), gy = lerp(1.37, 1.43, a) - low * 0.12, gz = lerp(-0.2, -0.14, a);
+    let pitch = aimP, yaw = lerp(0.12, 0.05, a), roll = 0;
+    // le pas fait vivre l'arme : petit roulis et balancement vertical
+    gy += sw * 0.018 * (1 - a) + Math.sin(gameT * 1.7) * 0.004; yaw += sw * 0.035 * (1 - a); roll += sw * 0.04 * (1 - a);
+    // l'arme pivote autour de l'épaule droite pour suivre la visée verticale
+    { const dy = gy - 1.5, dz = gz - 0.05, c = Math.cos(aimP), s2 = Math.sin(aimP); gy = 1.5 + dy * c - dz * s2; gz = 0.05 + dy * s2 + dz * c; }
+    // SPRINT : arme abaissée en travers du buste, canon vers le sol à gauche
+    if (spr > 0) { gx = lerp(gx, 0.13, spr); gy = lerp(gy, 1.22, spr); gz = lerp(gz, -0.16, spr); pitch = lerp(pitch, -0.6, spr); yaw = lerp(yaw, 0.75, spr); roll = lerp(roll, 0.55, spr); }
+    // RECHARGE : l'arme penche vers l'intérieur et descend un peu
+    if (k > 0) { gy -= k * 0.06; gz += k * 0.04; roll += k * 0.75; pitch += k * 0.18; yaw += k * 0.12; }
+    // DÉGAINÉ : l'arme part de la cuisse droite, canon vers le sol, et remonte
+    if (eqE > 0) { gx = lerp(gx, 0.27, eqE); gy = lerp(gy, 1.02, eqE); gz = lerp(gz, -0.02, eqE); pitch = lerp(pitch, -1.25, eqE); roll = lerp(roll, 0.5, eqE); yaw = lerp(yaw, -0.1, eqE); }
+    // RECUL : l'arme part en arrière et se relève, puis revient
+    gz += kick * 0.07; pitch += kick * 0.14; gy += kick * 0.015;
+    H.g[0] = gx; H.g[1] = gy; H.g[2] = gz; H.pitch = pitch; H.yaw = yaw; H.roll = roll; H.kick = 0;
+    H.fore = 1 - eqE; H.lt = null; H.ltK = 0;
+    // main gauche pendant la recharge : garde-main → chargeur → ceinture (nouveau chargeur) → chargeur → garde-main
+    if (k > 0 && spec.fore) {
+      const mx = gx - 0.02, my = gy - 0.2, mz = gz - 0.16, bx = -0.17, by = 1.02, bz = -0.02;
+      let u = 0, w = 1;
+      if (rp < 0.25) { w = rp / 0.25; } else if (rp < 0.5) u = (rp - 0.25) / 0.25; else if (rp < 0.75) u = 1 - (rp - 0.5) / 0.25; else w = 1 - (rp - 0.75) / 0.25;
+      u = u * u * (3 - 2 * u);
+      H.ltA[0] = lerp(mx, bx, u); H.ltA[1] = lerp(my, by, u); H.ltA[2] = lerp(mz, bz, u); H.lt = H.ltA; H.ltK = w;
+    }
+    // buste de profil (épaule gauche en avant) : la main gauche atteint le garde-main ;
+    // la tête compense et regarde droit devant
+    const twist = lerp(-0.6, -0.68, a) * (1 - spr * 0.55) * (1 - eqE * 0.6);
+    P.torso.rotation.y = P.torso.rotation.y * 0.35 + twist;
+    P.head.rotation.y -= twist * 0.9;
+    // bras gauche libre (balancier) : sert de pose de départ pendant le dégainé
+    P.shL.rotation.set(-ap * armA, 0, -armOut); P.elL.rotation.set(elBase + Math.max(0, -ap) * 0.45 * amp, 0, 0);
+    holdNow = H;
   } else if (it) {
     if (ch.using) {
       // SOIN : l'objet remonte devant le torse, la tête s'incline dessus,
@@ -8960,18 +9083,20 @@ function animateChar(ch, dt) {
     P.shR.rotation.set(ap * armA, 0, armOut); P.shL.rotation.set(-ap * armA, 0, -armOut);
     P.elR.rotation.set(elBase + Math.max(0, ap) * 0.45 * amp, 0, 0); P.elL.rotation.set(elBase + Math.max(0, -ap) * 0.45 * amp, 0, 0);
   }
-  if (buildMode && ch.isPlayer) { P.shR.rotation.set(0.7, 0, 0); P.elR.rotation.set(0.6, 0, 0); P.shL.rotation.set(0.7, 0, -0.3); P.elL.rotation.set(0.6, 0, 0); }
+  if (buildMode && ch.isPlayer) { holdNow = null; P.shR.rotation.set(0.7, 0, 0); P.elR.rotation.set(0.6, 0, 0); P.shL.rotation.set(0.7, 0, -0.3); P.elL.rotation.set(0.6, 0, 0); }
   // glissade : jambe avant tendue, l'autre repliée dessous
   if (ch.crouch && ch.slideT > 0) { m.position.y -= 0.55; P.hipL.rotation.x = 1.25; P.kneeL.rotation.x = -0.15; P.hipR.rotation.x = 0.9; P.kneeR.rotation.x = -1.4; P.torso.rotation.x = -0.45; }
   // accroupi : cuisses vers l'avant, genoux pliés (les pieds restent sous le corps)
   else if (ch.crouch) { m.position.y -= 0.32; P.hipL.rotation.x += 0.95; P.hipR.rotation.x += 0.95; P.kneeL.rotation.x -= 1.65; P.kneeR.rotation.x -= 1.65; P.torso.rotation.x = -0.3; }
   if (ch.downed) { // à terre : à plat ventre, on rampe en tirant sur les bras
+    holdNow = null;
     const cr = Math.sin(gameT * 6 + ch.pos.x) * Math.min(1, hs / 1.5);
     m.rotation.x = -1.32; m.position.y += 0.32; P.torso.rotation.set(0, 0, 0);
     P.shR.rotation.set(2.6 + cr * 0.5, 0, -0.25); P.shL.rotation.set(2.6 - cr * 0.5, 0, 0.25); P.elR.rotation.set(0.5, 0, 0); P.elL.rotation.set(0.5, 0, 0);
     P.hipL.rotation.set(-cr * 0.35, 0, 0.12); P.hipR.rotation.set(cr * 0.35, 0, -0.12); P.kneeL.rotation.x = -0.3; P.kneeR.rotation.x = -0.3;
     P.head.rotation.set(-0.9, 0, 0);
   } else if (ch.reviving) { // genou à terre, mains posées sur le blessé
+    holdNow = null;
     m.position.y -= 0.32; P.hipL.rotation.x = 1.4; P.kneeL.rotation.x = -1.5; P.hipR.rotation.x = 0.2; P.kneeR.rotation.x = -2.0; P.torso.rotation.x = -0.35;
     const pu = Math.sin(gameT * 9) * 0.1; P.shR.rotation.set(1.3 + pu, 0, 0); P.shL.rotation.set(1.3 - pu, 0, 0); P.elR.rotation.set(0.6, 0, 0); P.elL.rotation.set(0.6, 0, 0);
   }
@@ -8984,24 +9109,28 @@ function animateChar(ch, dt) {
     P.torso.rotation.x -= 0.14 * w * mv;
     if (!ch.ads && !ch.using) { P.shL.rotation.z -= 0.32 * w; P.shR.rotation.z += 0.32 * w; }
   }
-  if (ch.throwAnim > 0) { const k = clamp(ch.throwAnim / 0.35, 0, 1); P.shR.rotation.set(0.5 + 2.6 * k * k, 0, 0.15); P.elR.rotation.set(0.2 + 0.9 * k, 0, 0); P.torso.rotation.y += 0.5 * (k - 0.4); }
+  if (ch.throwAnim > 0) { holdNow = null; const k = clamp(ch.throwAnim / 0.35, 0, 1); P.shR.rotation.set(0.5 + 2.6 * k * k, 0, 0.15); P.elR.rotation.set(0.2 + 0.9 * k, 0, 0); P.torso.rotation.y += 0.5 * (k - 0.4); }
   if (ch.rollT > 0 && !ch.inWater) { // ROULADE : corps en boule, un tour complet dans le sens du déplacement
     const k = 1 - ch.rollT / DODGE_T, e = k * k * (3 - 2 * k) * Math.PI * 2, tu = Math.sin(Math.PI * Math.min(1, k * 1.05)), fr = Math.abs(ch.rollF) >= Math.abs(ch.rollS), an = -e * Math.sign((fr ? ch.rollF : ch.rollS) || 1), H = 0.78;
     if (fr) m.rotation.x = an; else m.rotation.z = an;
+    holdNow = null;
     const off = H * Math.sin(an), y = H * (1 - Math.cos(an)) - 0.42 * tu;
     if (fr) { m.position.x -= Math.sin(ch.yaw) * off; m.position.z -= Math.cos(ch.yaw) * off; } else { m.position.x += Math.cos(ch.yaw) * off; m.position.z -= Math.sin(ch.yaw) * off; }
     m.position.y += y;
     P.hipL.rotation.set(2.0 * tu, 0, 0); P.hipR.rotation.set(1.8 * tu, 0, 0); P.kneeL.rotation.x = -2.2 * tu; P.kneeR.rotation.x = -2.1 * tu; P.torso.rotation.set(-0.75 * tu, 0, 0); P.head.rotation.set(-0.5 * tu, 0, 0);
     P.shL.rotation.set(1.2 * tu, 0, 0.2); P.shR.rotation.set(1.2 * tu, 0, -0.2); P.elL.rotation.set(1.5 * tu, 0, 0); P.elR.rotation.set(1.5 * tu, 0, 0);
   } else if (ch.climb) { // ESCALADE : mains sur le rebord, traction, une jambe passe
-    const k = clamp(ch.climb.t / ch.climb.dur, 0, 1), a = lerp(2.9, 0.5, k); P.hand.visible = false;
+    const k = clamp(ch.climb.t / ch.climb.dur, 0, 1), a = lerp(2.9, 0.5, k); P.hand.visible = false; holdNow = null;
     P.shL.rotation.set(a, 0, -0.2); P.shR.rotation.set(a, 0, 0.2); P.elL.rotation.set(0.9 * Math.sin(Math.PI * k), 0, 0); P.elR.rotation.set(0.9 * Math.sin(Math.PI * k), 0, 0);
     P.hipL.rotation.x = 1.5 * Math.sin(Math.PI * clamp(k * 1.2, 0, 1)); P.kneeL.rotation.x = -1.7 * Math.sin(Math.PI * clamp(k * 1.2, 0, 1)); P.hipR.rotation.x = -0.2; P.kneeR.rotation.x = -0.5 * (1 - k); P.torso.rotation.x = -0.35 * Math.sin(Math.PI * k); P.head.rotation.set(0.2 * (1 - k), 0, 0);
   } else if (ch.zip) { // TYROLIENNE : suspendu par les deux mains
-    const s = Math.sin(gameT * 3) * 0.12; P.hand.visible = false; P.shL.rotation.set(3.02, 0, 0.12); P.shR.rotation.set(3.02, 0, -0.12); P.elL.rotation.set(0.1, 0, 0); P.elR.rotation.set(0.1, 0, 0);
+    const s = Math.sin(gameT * 3) * 0.12; P.hand.visible = false; holdNow = null; P.shL.rotation.set(3.02, 0, 0.12); P.shR.rotation.set(3.02, 0, -0.12); P.elL.rotation.set(0.1, 0, 0); P.elR.rotation.set(0.1, 0, 0);
     P.hipL.rotation.set(0.35 + s, 0, 0); P.hipR.rotation.set(0.1 - s, 0, 0); P.kneeL.rotation.x = -0.6; P.kneeR.rotation.x = -0.35; P.torso.rotation.set(0.1, 0, 0); m.rotation.z = s * 0.35;
   } else if (ch.mode === 'ground' && m.rotation.z) m.rotation.z = 0;
   if (ch.hurtT > 0) { ch.hurtT -= dt; }
+  // armes à feu : les deux mains se posent sur l'arme (en dernier : tient compte du buste final)
+  if (holdNow) solveHold(ch, holdNow);
+  else if (ch.held && ch.held.scale.x === HOLD_SCALE && !(it && it.kind === 'weapon' && it.id === 'pickaxe')) { ch.held.scale.setScalar(1); ch.held.position.set(0, 0, 0); ch.held.quaternion.identity(); }
   // traînée de frappe : arc lumineux qui suit la tête de la pioche
   updatePickTrail(ch, dt);
 }

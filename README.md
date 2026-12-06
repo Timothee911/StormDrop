@@ -126,6 +126,13 @@ Refaite pour se rapprocher de la Grotte du Chapitre 2 Saison 2 :
   - passage nage, pataugeage, terre ferme ;
   - flocons et empreintes dans la neige.
 
+## Prise en main des armes et des pioches
+
+- **Deux mains sur l'arme** : chaque arme à feu a une poignée et un garde-main repérés. Le bras droit se plie pour poser la paume sur la poignée, puis le bras gauche va chercher le garde-main ou la pompe du fusil à pompe (cinématique inverse à deux segments).
+- **Posture de tir** : crosse calée sous l'aisselle, épaule gauche en avant et tête droite vers la cible. En visée, l'arme monte à l'épaule. Elle suit la visée verticale en pivotant autour de l'épaule, et la pose reste juste quand on est accroupi ou penché.
+- **Gestes de l'arme** : au dégainé, l'arme part de la cuisse et remonte, et la main gauche la rejoint à la fin. Au recul, elle part en arrière puis revient. À la recharge, la main gauche va du chargeur à la ceinture puis revient, l'arme penchée. En sprint, l'arme est abaissée en travers du buste.
+- **Pioche** : au repos, le manche est posé sur l'épaule. En marchant, la pioche redescend devant, prête à frapper. Après un coup, elle reste un moment en garde.
+
 ## Pioches redessinées : 18 modèles refaits de zéro
 
 - **Nouvelles silhouettes** : chaque pioche a été entièrement remodelée avec des profils tournés, des formes extrudées et biseautées, des tubes courbes et des poignées gainées. On y trouve un fer en arche pour la pioche de base, une hache à double biseau, une épée à tranchants néon, un katana au fil rose lumineux, un marteau cerclé de laiton, une faux, un trident, une ancre, une guitare, une raquette, une pelle à poignée en D, une spatule, une clé, un flambeau, une canne en sucre, une banane, un os et une pioche de glace.
