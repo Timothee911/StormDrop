@@ -306,7 +306,7 @@ export function createPlay(G) {
   const zipP = (z, t, o) => o.set(lerp(z.a.x, z.b.x, t), zipY(z, t), lerp(z.a.z, z.b.z, t));
   function zipClear(z) {
     for (let i = 1; i < 60; i++) {
-      const t = i / 60; zipP(z, t, _a); if (terrainH(_a.x, _a.z) > _a.y - 4.5 || Math.hypot(_a.x - 200, _a.z - 165) < 72) return false;
+      const t = i / 60; zipP(z, t, _a); if (terrainH(_a.x, _a.z) > _a.y - 4.5 || Math.hypot(_a.x - 200, _a.z - 165) < 72 || G.POIS.some((q) => q.landmark && Math.hypot(_a.x - q.x, _a.z - q.z) < q.r + 22)) return false;
       queryCols(_a.x, _a.z, 2, cols); for (const c of cols) if (c.alive && c.maxY > _a.y - 3.2 && c.minY < _a.y + 1 && _a.x > c.minX - 1.4 && _a.x < c.maxX + 1.4 && _a.z > c.minZ - 1.4 && _a.z < c.maxZ + 1.4) return false;
     }
     return true;
@@ -403,11 +403,12 @@ export function createPlay(G) {
 
   // ---------------------------------------------------------------- mise en place
   for (const q of towns) {
+    if (q.noFlat) continue; // Chutes Cachées : rien devant la cascade
     const b = freeSpot(q.x, q.z, 3, q.r * 0.8, 2.2); if (b) { b.ry = Math.atan2(q.x - b.x, q.z - b.z); makeBench(b); }
     const c = freeSpot(q.x, q.z, 3, q.r * 0.85, 2); if (c) { c.ry = Math.atan2(q.x - c.x, q.z - c.z); makeBoard(c); }
     for (let i = 0; i < 2; i++) { const s = freeSpot(q.x, q.z, 4, q.r * 0.95, 1.4); if (!s) continue; makeBarrel(s.x, s.z); if (MR() < 0.6) { const a = rand(6.28), x = s.x + Math.cos(a) * 1.05, z = s.z + Math.sin(a) * 1.05; if (Math.abs(terrainH(x, z) - s.y) < 0.3) makeBarrel(x, z); } }
   }
-  { const pairs = []; for (let i = 0; i < towns.length; i++) for (let j = i + 1; j < towns.length; j++) { const d = Math.hypot(towns[i].x - towns[j].x, towns[i].z - towns[j].z); if (d > 70 && d < 290) pairs.push([d, towns[i], towns[j]]); } pairs.sort((a, b) => a[0] - b[0]); const deg = new Map(); for (const [, a, b] of pairs) { if (zips.length >= 6) break; if ((deg.get(a) || 0) > 1 || (deg.get(b) || 0) > 1) continue; if (makeZip(a, b)) { deg.set(a, (deg.get(a) || 0) + 1); deg.set(b, (deg.get(b) || 0) + 1); } } }
+  { const zt = towns.filter((q) => !q.landmark), pairs = []; for (let i = 0; i < zt.length; i++) for (let j = i + 1; j < zt.length; j++) { const d = Math.hypot(zt[i].x - zt[j].x, zt[i].z - zt[j].z); if (d > 70 && d < 290) pairs.push([d, zt[i], zt[j]]); } pairs.sort((a, b) => a[0] - b[0]); const deg = new Map(); for (const [, a, b] of pairs) { if (zips.length >= 6) break; if ((deg.get(a) || 0) > 1 || (deg.get(b) || 0) > 1) continue; if (makeZip(a, b)) { deg.set(a, (deg.get(a) || 0) + 1); deg.set(b, (deg.get(b) || 0) + 1); } } }
 
   return {
     benches, boards, barrels, zips, projs, smokes, meteors, startEvent, endEvent, startContract, launch, tryClimb, climbStep, dodge, throwInput, stopAim, botThrow, blocked, zipStep, dropZip, rideZip, onKill, barrelHurt, benchInfo,

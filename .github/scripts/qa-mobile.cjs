@@ -344,11 +344,17 @@ const base = process.env.QA_URL || 'http://localhost:8090';
     await page.tap('#tBuild');
     await page.evaluate(() => {
       const g = __game, p = g.player;
-      p.pos.set(2,9.05,20); p.vel.set(0,0,0); p.grounded = true; g.setCam(0,0);
-      g.placeBuild(p,'wall',0,4,8,0,'wood'); advanceTime(1100);
+      // case libre sur terrain plat, hors bâtiments (les murs ne se posent plus dans les maisons)
+      for (const [x, z] of [[2,20],[30,60],[-40,40],[60,-20],[-20,90],[90,40],[0,-60],[-80,10]]) {
+        const y = g.terrainH(x, z) + 0.05; p.pos.set(x, y, z); p.vel.set(0,0,0); p.grounded = true; g.setCam(0,0);
+        const t = g.computeTarget(p, 'wall', 0), i = Math.floor(x / 4), k = Math.floor(z / 4) - 1; // mur face à la caméra, 4 m devant
+        if (Math.abs(g.terrainH(x, z - 4) - y) > 1.5 || g.buildBlocked('wall', i, k, t.y, 0)) continue;
+        if (g.placeBuild(p, 'wall', i, k, t.y, 0, 'wood')) { window.qaCam = [x, y + 1, z]; break; }
+      }
+      advanceTime(1100);
       window.qaEditCol = [...g.builds.values()].find(c => c.ptype === 'wall' && c.owner === p);
       // Stage a visible owned wall; all editing actions below use real taps.
-      g.camera.position.set(2,10,20); g.camera.lookAt(2,10,16); g.camera.updateMatrixWorld(); g.scene.updateMatrixWorld(true);
+      const [cx, cy, cz] = qaCam; p.pos.set(cx, cy - 1, cz); g.camera.position.set(cx, cy, cz); g.camera.lookAt(cx, cy, cz - 4); g.camera.updateMatrixWorld(); g.scene.updateMatrixWorld(true);
     });
     await page.tap('#tEdit');
     check('MODIF. : ouvrir une vraie construction', await page.evaluate(() => !!__game.editing && document.getElementById('tEdit').textContent.includes('VALIDER')));
@@ -359,7 +365,7 @@ const base = process.env.QA_URL || 'http://localhost:8090';
     check('RÉINIT. : effacer les cases sélectionnées', await page.evaluate(() => __game.editing.mask === 0));
     await page.tap('#tEditCancel');
     check('ANNULER : sortir sans changer le mur', await page.evaluate(() => !__game.editing && qaEditCol.editMask === 0));
-    await page.evaluate(() => { __game.camera.position.set(2,10,20); __game.camera.lookAt(2,10,16); __game.camera.updateMatrixWorld(); __game.scene.updateMatrixWorld(true); });
+    await page.evaluate(() => { const [cx, cy, cz] = qaCam; __game.camera.position.set(cx, cy, cz); __game.camera.lookAt(cx, cy, cz - 4); __game.camera.updateMatrixWorld(); __game.scene.updateMatrixWorld(true); });
     await page.tap('#tEdit');
     await touch('touchStart',[editFire]); await page.evaluate(() => advanceTime(50)); await touch('touchEnd',[]);
     await page.tap('#tEdit');
