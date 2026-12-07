@@ -1553,12 +1553,31 @@ const GLASS_ID = 30, GLASS = S(GLASS_ID, 0xbfe2f5);
 const CEIL = S(M.PLASTER, 0xf1f4ff);
 const CYL8 = new THREE.CylinderGeometry(0.5, 0.5, 1, 8), CONE6 = new THREE.ConeGeometry(0.5, 1, 6);
 const rampDecoGeo = new THREE.BoxGeometry(4, 0.22, 4 * Math.SQRT2 + 0.1);
+// Maisons calées sur la grille de construction (cases de 4 m) : murs extérieurs sur les lignes
+// de la grille, dimensions multiples de 4, étages de 4 m. Un joueur qui construit dedans pose
+// ses murs, sols et escaliers pile entre les murs de la maison, jamais dedans.
+function gridFoot(x, z, w, d) {
+  w = Math.max(CELL * 2, Math.round(w / CELL) * CELL); d = Math.max(CELL * 2, Math.round(d / CELL) * CELL);
+  const x0 = Math.round((x - w / 2) / CELL) * CELL, z0 = Math.round((z - d / 2) / CELL) * CELL;
+  return { x: x0 + w / 2, z: z0 + d / 2, w, d };
+}
+// emprises des bâtiments : la hauteur de construction s'y cale sur leurs étages
+const houseZones = [];
+function addHouseZone(x, z, w, d, baseY, h) { houseZones.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0: baseY - 1, y1: baseY + h + 1, off: ((baseY % CELL) + CELL) % CELL }); }
+function buildBaseY(pos) {
+  let off = 0;
+  for (const z of houseZones) if (pos.x > z.x0 - 0.5 && pos.x < z.x1 + 0.5 && pos.z > z.z0 - 0.5 && pos.z < z.z1 + 0.5 && pos.y > z.y0 && pos.y < z.y1) { off = z.off; break; }
+  return Math.floor((pos.y + 0.6 - off) / CELL) * CELL + off;
+}
 function buildHouse(cx, cz, baseY, w, d, rot, style) {
+  ({ x: cx, z: cz, w, d } = gridFoot(cx, cz, w, d));
   curHouse = { boxes: [], deco: [], mesh: null };
   buildHouseInner(cx, cz, baseY, w, d, rot, style);
   const H = curHouse; curHouse = null; finishHouse(H);
 }
 function buildTower(cx, cz, baseY, w, d, floors, rot, pal) {
+  ({ x: cx, z: cz, w, d } = gridFoot(cx, cz, w, d));
+  addHouseZone(cx, cz, w, d, baseY, floors * 4 + 1);
   curHouse = { boxes: [], deco: [], mesh: null };
   buildTowerInner(cx, cz, baseY, w, d, floors, rot, pal);
   const H = curHouse; curHouse = null; finishHouse(H);
@@ -1962,6 +1981,7 @@ function buildHouseInner(cx, cz, baseY, w, d, rot, style) {
   const wallHex = S(K.wall, hp(K.walls)), roofHex = S(K.roof, hp(K.roofs)), doorC = hp(K.door), shutC = K.shut && S(M.LOUVER, hp(K.shut)), accent = doorC, mat = K.mat, inner = hp(INNER_WALLS);
   const twoStory = (style === 'brick' || style === 'wood' || style === 'adobe') && w >= 10 && R() < 0.45;
   const H = 4, T = 0.35, levels = twoStory ? 2 : 1, alongZ = w <= d;
+  addHouseZone(cx, cz, w, d, baseY, levels * H + 0.5);
   const o = { hp: K.hp, mat, inner };
   const upHex = style === 'wood' && twoStory && hr() < 0.5 ? S(M.BOARDS, wallHex & 0xffffff) : wallHex; // étage en planches verticales
   // soubassement de pierre et parquet
@@ -2027,7 +2047,7 @@ function buildHouseInner(cx, cz, baseY, w, d, rot, style) {
   }
   if (twoStory) {
     // interior ramp (rises toward +z) and upper floor with a stair hole
-    const x0 = cx - w / 2 + 0.2, z0 = cz - d / 2 + 0.2;
+    const x0 = cx - w / 2, z0 = cz - d / 2; // case d'angle exacte de la grille
     hdeco(rampDecoGeo, S(M.WOOD, 0x9a7048), x0 + 2, baseY + 2, z0 + 2, 1, 1, 1, Math.PI / 4, Math.PI, 0, null, 'YXZ');
     addCollider({ type: 'ramp', cx: x0 / CELL, cz: z0 / CELL, y: baseY, d: 2, minX: x0, maxX: x0 + CELL, minZ: z0, maxZ: z0 + CELL, minY: baseY, maxY: baseY + CELL });
     const slab = matC(0xb08a5e), so = { hp: 240, mat, indestructible: true, sm: M.FLOOR, faces: [{ n: [0, -1, 0], hex: CEIL }] };
@@ -2167,14 +2187,14 @@ const TOWER_PAL = [
 ];
 const towers = [];
 function buildTowerInner(cx, cz, baseY, w, d, floors, rot, pal) {
-  towers.push({ cx, cz, baseY, w, d, floors, X0: cx - w / 2 + 0.25, Z0: cz - d / 2 + 0.25 });
+  towers.push({ cx, cz, baseY, w, d, floors, X0: cx - w / 2, Z0: cz - d / 2 });
   const PAL = pal || pick(TOWER_PAL), H = 4, T = 0.4, RICH = !LOWQ, wm = PAL.wall >>> 24;
   const hr = mulberry32((Math.round(cx * 73) ^ Math.round(cz * 179)) >>> 0), hp = (a) => a[(hr() * a.length) | 0];
   const wk = { frame: PAL.frame, trim: PAL.trim, style: 'brick', sill: PAL.trim }, iron = S(M.IRON, 0x2b3038);
   makeStructBox(cx, baseY - 3, cz, w + 0.8, 3.15, d + 0.8, matC(0x9a958c), { indestructible: true, sm: M.STONE });
   hbox(S(M.FLOOR, 0x9a7a58), cx, baseY + 0.15, cz, w - 0.3, 0.03, d - 0.3);
   const sides = footprintSides(cx, cz, w, d);
-  const X0 = cx - w / 2 + T / 2 + 0.05, Z0 = cz - d / 2 + T / 2 + 0.05;
+  const X0 = cx - w / 2, Z0 = cz - d / 2; // cases d'escalier exactes de la grille
   const cellA = [X0, Z0], cellB = [X0 + 4, Z0 + 4];
   for (let f = 0; f < floors; f++) {
     const ly = baseY + f * H, office = R() < 0.6, inner = office ? S(M.PLASTER, 0xe9eaea) : pick(INNER_WALLS); // étage de bureaux ou logement
@@ -2401,8 +2421,7 @@ for (const p of POIS) {
     // downtown: a ring of tall buildings around a plaza
     const slots = [[-12, -12], [12, -12], [12, 12], [-12, 12], [0, -19], [0, 19]];
     slots.forEach(([ox, oz], k) => {
-      const big = k < 4, w = big ? pick([12, 13]) : 10, d = big ? pick([12, 13]) : 9;
-      const x = p.x + ox, z = p.z + oz;
+      const big = k < 4, { x, z, w, d } = gridFoot(p.x + ox, p.z + oz, 12, big ? 12 : 8);
       placed.push({ x, z, w, d });
       if (big) buildTower(x, z, p.h, w, d, randi(3, 5), randi(0, 3)); else buildHouse(x, z, p.h, w, d, oz < 0 ? 2 : 0, 'brick');
     });
@@ -2414,8 +2433,7 @@ for (const p of POIS) {
   }
   for (let k = 0, tries = 0; p.style !== 'city' && k < n && tries < 80; tries++) {
     const a = rand(Math.PI * 2), r = rand(4, p.r - 6);
-    const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
-    const w = pick([8, 10, 12]), d = pick([8, 10]);
+    const { x, z, w, d } = gridFoot(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, pick([8, 12, 12]), pick([8, 12]));
     if (placed.some((q) => Math.abs(q.x - x) < (q.w + w) / 2 + 5 && Math.abs(q.z - z) < (q.d + d) / 2 + 5)) continue;
     // a few taller apartment buildings in the brick towns
     if (p.style === 'brick' && k < 2 && tries < 40) {
@@ -3120,14 +3138,42 @@ function overlapsChar(type, cx, cz, y, d) {
 }
 const MAX_BUILD_Y = 68; // hauteur maximale de construction (m) : mur le plus haut = base 64 (sommet 68), impossible de bâtir plus haut
 function buildTooHigh(type, y) { return y + (type === 'cone' ? 1.6 : CELL) > MAX_BUILD_Y; }
+// Volume « cœur » d'une pièce (un peu rentré) : s'il coupe un mur, un plancher ou un toit d'un
+// bâtiment, la pièce serait dans le mur → pose refusée. Les meubles, eux, sont brisés.
+function pieceCore(type, cx, cz, y, d) {
+  const x0 = cx * CELL, z0 = cz * CELL, m = 0.3;
+  if (type === 'wall') return d === 0 ? { minX: x0 + m, maxX: x0 + CELL - m, minZ: z0 - 0.11, maxZ: z0 + 0.11, minY: y + m, maxY: y + CELL - m }
+    : { minX: x0 - 0.11, maxX: x0 + 0.11, minZ: z0 + m, maxZ: z0 + CELL - m, minY: y + m, maxY: y + CELL - m };
+  if (type === 'floor') return { minX: x0 + m, maxX: x0 + CELL - m, minZ: z0 + m, maxZ: z0 + CELL - m, minY: y - 0.13, maxY: y + 0.09 };
+  return { minX: x0 + m, maxX: x0 + CELL - m, minZ: z0 + m, maxZ: z0 + CELL - m, minY: y + m, maxY: y + (type === 'cone' ? 1.6 : CELL) - m };
+}
+const _rc = {}, _rampCore = (c) => Object.assign(_rc, { minX: c.minX + 0.3, maxX: c.maxX - 0.3, minZ: c.minZ + 0.3, maxZ: c.maxZ - 0.3, minY: c.minY + 0.3, maxY: c.maxY - 0.3 });
+const _bq = [], _ovl = (a, b) => a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY && a.minZ < b.maxZ && a.maxZ > b.minZ;
+function buildBlocked(type, cx, cz, y, d) {
+  if (type === 'wall') [cx, cz, d] = normWall(cx, cz, d);
+  const k = pieceCore(type, cx, cz, y, d), qx = (k.minX + k.maxX) / 2, qz = (k.minZ + k.maxZ) / 2;
+  for (const c of queryCols(qx, qz, CELL, _bq)) {
+    if (c.alive === false) continue;
+    if (c.type === 'ramp' && !c.key) { if (type !== 'floor' && _ovl(k, _rampCore(c))) return true; continue; } // escalier intérieur d'un bâtiment
+    // un sol n'est gêné que par ce qui traverse son plan (un mur), pas par un plancher ou une dalle
+    if ((c.kind === 'house' || c.door) && !c.furn && _ovl(k, c) && (type !== 'floor' || (c.minY < y - 0.3 && c.maxY > y + 0.3))) return true;
+  }
+  return false;
+}
+function smashFurnIn(type, cx, cz, y, d) {
+  const k = pieceCore(type, cx, cz, y, d);
+  for (const c of queryCols((k.minX + k.maxX) / 2, (k.minZ + k.maxZ) / 2, CELL, _bq).slice()) if (c.furn && !c.furn.gone && _ovl(k, c)) smashFurn(c.furn);
+}
 function placeBuild(owner, type, cx, cz, y, d, mat) {
   if (type === 'wall') [cx, cz, d] = normWall(cx, cz, d);
   if (buildTooHigh(type, y)) return false;
+  if (buildBlocked(type, cx, cz, y, d)) return false; // jamais dans un mur de maison
   if (!BUILD_MATS[mat]) return false; // matériau inconnu : ne jamais créer de mesh sans matériau
   const key = buildKey(type, cx, cz, y, d);
   if (builds.has(key)) return false;
   if (owner.mats[mat] < BUILD_COST) return false;
   owner.mats[mat] -= BUILD_COST;
+  smashFurnIn(type, cx, cz, y, d); // meubles sur le passage : brisés
   const m = new THREE.Mesh(geoFor(type), BUILD_MATS[mat]);
   pieceTransform(type, cx, cz, y, d, m);
   m.castShadow = true; m.receiveShadow = true; scene.add(m);
@@ -3197,7 +3243,7 @@ function computeTarget(ch, type, pitch, rot = 0) {
   const d0 = ((Math.round(ch.yaw / (Math.PI / 2)) % 4) + 4) % 4;
   const d = type === 'ramp' ? (d0 + rot) % 4 : d0;
   const fx = -Math.sin(ch.yaw), fz = -Math.cos(ch.yaw);
-  const baseY = Math.floor((ch.pos.y + 0.6) / CELL) * CELL;
+  const baseY = buildBaseY(ch.pos);
   let cx, cz, y = baseY;
   if (type === 'wall') {
     cx = Math.floor(ch.pos.x / CELL); cz = Math.floor(ch.pos.z / CELL);
@@ -4755,7 +4801,7 @@ function botBuildQueue(b, dt) {
   b.qCd = rand(0.5, 0.8) / Math.max(0.6, DIFF.aim);
 }
 function botBox(b, mat, attacker) {
-  const cx = Math.floor(b.pos.x / CELL), cz = Math.floor(b.pos.z / CELL), y = Math.floor((b.pos.y + 0.6) / CELL) * CELL;
+  const cx = Math.floor(b.pos.x / CELL), cz = Math.floor(b.pos.z / CELL), y = buildBaseY(b.pos);
   // Mur face à l'attaquant en premier, puis les autres côtés.
   let first = 0;
   if (attacker) { const dx = attacker.pos.x - b.pos.x, dz = attacker.pos.z - b.pos.z; first = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 3 : 1) : (dz > 0 ? 2 : 0); }
@@ -10167,7 +10213,7 @@ function updateGhost() {
   pieceTransform(t.type, cx, cz, t.y, d, g);
   const exists = builds.has(buildKey(t.type, cx, cz, t.y, d));
   const tooHigh = buildTooHigh(t.type, t.y);
-  g.material = tooHigh || player.mats[player.matSel] < BUILD_COST || exists ? GHOST_BAD : GHOST_MAT;
+  g.material = tooHigh || player.mats[player.matSel] < BUILD_COST || exists || buildBlocked(t.type, cx, cz, t.y, d) ? GHOST_BAD : GHOST_MAT;
   g.visible = !exists || true;
 }
 function updateWorld(dt) {
@@ -11120,7 +11166,7 @@ window.render_game_to_text = () => JSON.stringify({
   alive: chars.filter((c) => c.alive && !c.hench).length, storm: { phase: storm.phase, r: Math.round(storm.r), stage: storm.stage }, builds: builds.size,
 });
 window.__game = { rocks, clouds, get play() { return play; }, fx, flora, grass, doors, structs, rebuildHouse, towers, outline,
-  ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, resetEdit, debris, explodeAt, get debrisAwake() { return debAwake; }, colsRaw: (x, z, r) => queryCols(x, z, r, []).filter((c) => c.alive !== false), exitVehicle, colsAt: (x, z, r) => { const o = []; queryCols(x, z, r, o); return o.filter((c) => c.alive !== false).map((c) => ({ kind: c.kind, type: c.type, minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, minY: c.minY, maxY: c.maxY, passable: !!c.passable })); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
+  ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, resetEdit, debris, explodeAt, houseZones, buildBlocked, buildBaseY, get debrisAwake() { return debAwake; }, colsRaw: (x, z, r) => queryCols(x, z, r, []).filter((c) => c.alive !== false), exitVehicle, colsAt: (x, z, r) => { const o = []; queryCols(x, z, r, o); return o.filter((c) => c.alive !== false).map((c) => ({ kind: c.kind, type: c.type, minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, minY: c.minY, maxY: c.maxY, passable: !!c.passable })); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
   PHASES, stormDamageFor, get playerTotal() { return PLAYER_TOTAL; }, propCols, binds: BIND, settings: SET, get busEnded() { return bus.ended; }, matGain, matFlights: () => matFlights.length, pickTrailPool, goDown, reviveChar, canGoDown, ping, pingAhead, get marker() { return marker; },
   // capture libre (QA visuelle) : rendu depuis un point de vue arbitraire
   FEEL, SET, SND, UI, beginTop1, showElimCard, pickToast, uiShieldBreak, bulletImpact, updateFeel, bulletWhiz, audioInfo, sfx,

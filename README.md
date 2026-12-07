@@ -126,6 +126,15 @@ Refaite pour se rapprocher de la Grotte du Chapitre 2 Saison 2 :
   - passage nage, pataugeage, terre ferme ;
   - flocons et empreintes dans la neige.
 
+## Construire dans les maisons
+
+- Toutes les maisons et tous les immeubles sont calés sur la grille de construction : murs extérieurs sur les lignes de 4 m, dimensions multiples de 4 m, étages de 4 m. Le sol des villages est à une hauteur de construction.
+- Un mur, un sol ou un escalier construit dans une maison tombe pile entre ses murs, du plancher au plafond. Une pièce qui rentrerait dans un mur, une dalle ou un escalier du bâtiment est refusée (fantôme rouge).
+- Les escaliers intérieurs des maisons à étage et des immeubles occupent exactement une case.
+- Dans les bâtiments hors grille (bunkers de La Grotte), la hauteur de construction se cale sur leur sol.
+- Un meuble sur le passage d'une construction est brisé.
+- Test : `qa-house-build.cjs`.
+
 ## Physique des objets et réinitialisation d'édition
 
 - **Débris solides** : tout ce qui se casse éclate en morceaux qui volent, tournent, rebondissent sur le sol et contre les murs, glissent, se posent puis s'effacent au bout de quelques secondes. Ça vaut pour les murs, les portes, les constructions, les meubles, les arbres (bûches et branchages), les rochers et les voitures détruites (tôles arrachées). Ils partent dans le sens du choc : devant la lame du chasse-neige, ou dans le souffle d'une explosion. Tous les débris sont dessinés en un seul appel de rendu.
