@@ -194,6 +194,12 @@ export function setOcean(level) {
   const sw = 0.55 + 0.45 * Math.sin(t * 0.9) * Math.sin(t * 0.37 + 1);
   L.g.gain.setTargetAtTime(level * 0.32 * sw, t, 0.25);
 }
+// grondement d'une cascade (bruit large, grave et chuintant)
+export function setFalls(level) {
+  if (!ctx) return; const L = loop('falls', 'bandpass', 700, 0.35); const t = ctx.currentTime;
+  level = Math.max(0, Math.min(1, level)); if (Math.abs(level - L.lvl) < 0.01) return; L.lvl = level;
+  L.g.gain.setTargetAtTime(level * 0.5, t, 0.3);
+}
 export function audioInfo() { return { ctx: !!ctx, music: musName, wind: LOOPS.wind ? LOOPS.wind.lvl : 0, ocean: LOOPS.ocean ? LOOPS.ocean.lvl : 0 }; }
 
 // ---------------------------------------------------------------------------

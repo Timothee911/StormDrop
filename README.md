@@ -28,6 +28,13 @@ Inspirée du Chapitre 2 Saison 2 de Fortnite : cinq POI espions (L'Agence, Le Re
 - `js/outline.js` : contours teintés, occlusion ambiante, brume lointaine, halo, rayons du soleil, étalonnage, netteté. Coupé sur téléphone en qualité basse et sur un rendu logiciel.
 - `js/fx.js` : particules animées par la carte graphique (tirs, impacts, explosions, fumée, bouclier brisé, éliminations).
 
+## Relief de la carte
+
+- Côte découpée (baies, estuaire, falaises, plages), îlots au large, collines et massif enneigé au nord.
+- Rivière du lac de montagne à la mer, avec courant, deux ponts et une cascade de 21 m. Derrière la cascade, une grotte cachée avec un coffre et une arme légendaire.
+- Circuit des Dunes dans le désert, avec tribune, stands, voitures et chrono au tour.
+- Test : `.github/scripts/qa-map-relief.cjs`.
+
 ## Maisons
 
 - Cinq styles avec leurs matières (`js/housemat.js`) : pavillon en bardage, maison de ville en brique à pignons à redents, chalet en rondins sous la neige, cabane de plage au toit de palme, maison du désert en crépi avec terrasse. Les immeubles ont devanture, stores rayés, balcons à barreaux et corniche.

@@ -230,6 +230,7 @@ jobs:
           node .github/scripts/qa-plow-collisions.cjs
           node .github/scripts/qa-physics.cjs
           node .github/scripts/qa-house-build.cjs
+          node .github/scripts/qa-map-relief.cjs
           node .github/scripts/qa-water-snow.cjs
           node .github/scripts/qa-feel.cjs
           node .github/scripts/qa-son-ui-perso.cjs

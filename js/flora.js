@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { NATURE } from './nature.js';
 import { MEUBLES } from './meubles.js';
-import { terrainH, ISLAND_R, OVAL_X, OVAL_Z, mulberry32, fbm, inPOI, biomeW, GROTTO } from './world.js';
+import { terrainH, ISLAND_R, OVAL_X, OVAL_Z, mulberry32, fbm, inPOI, biomeW, GROTTO, riverNear } from './world.js';
 
 const buf = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
 const GEO = new Map();
@@ -199,7 +199,7 @@ export function scatterPlants(flora, dirtW, { lowq, highq }) {
       const a = gr() * 6.283, r = Math.sqrt(gr()) * ISLAND_R * 0.96, x0 = Math.cos(a) * r * OVAL_X, z0 = Math.sin(a) * r * OVAL_Z, g = opt.grp ? 1 + ((gr() * opt.grp) | 0) : 1;
       for (let i = 0; i < g && done < n; i++) {
         const x = x0 + (i ? rr(-1.7, 1.7) : 0), z = z0 + (i ? rr(-1.7, 1.7) : 0), h = terrainH(x, z);
-        if (h < 1.6 || h > 30 || inPOI(x, z, 1) || Math.hypot(x - GROTTO.cavernX, z - GROTTO.cavernZ) < 60) break;
+        if (h < 1.6 || h > 30 || inPOI(x, z, 1) || Math.hypot(x - GROTTO.cavernX, z - GROTTO.cavernZ) < 60 || riverNear(x, z, 1.2)) break;
         const sl = Math.abs(terrainH(x + 1.2, z) - h) + Math.abs(terrainH(x, z + 1.2) - h); if (sl > (opt.sl || 1.5)) break;
         const c = { b: biomeW(x, z), h, dirt: dirtW(x, z, sl), f: fbm(x * 0.045 + 7, z * 0.045 - 3) };
         if (!ok(c)) break;

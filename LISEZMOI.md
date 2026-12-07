@@ -42,6 +42,16 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 - 30, 50 ou 100 joueurs, modes Solo, Duo, Escouade avec coéquipiers IA.
 - Lobby avec groupe, amis, boutique du jour, passe de combat, défis, casier, paramètres.
 
+## Nouvelle carte : relief, rivière, cascade, grotte et circuit (v21)
+
+- Côte redessinée : baies, estuaire, falaises et plages qui alternent, six îlots au large.
+- Collines sur toute l'île et un massif au nord avec trois sommets enneigés (plus de 60 m).
+- Une rivière part d'un lac de montagne, tombe d'une cascade de 21 m dans un bassin, serpente vers l'ouest et se jette dans la mer. On y nage et le courant entraîne vers l'aval. Deux ponts la franchissent.
+- Derrière la cascade : une petite grotte cachée (cristaux, coffre, munitions et une arme légendaire). On y entre en passant sous la nappe d'eau.
+- Circuit des Dunes dans le désert : piste asphaltée, vibreurs, portique de départ à feux, tribune, stands, murs de pneus et trois voitures sur la grille. En voiture, un chrono mesure chaque tour.
+- La rivière et le circuit apparaissent sur la minicarte.
+- Test : `qa-map-relief.cjs`.
+
 ## Construire dans les maisons (v20)
 
 - Toutes les maisons et tous les immeubles sont calés sur la grille de construction : murs extérieurs sur les lignes de 4 m, dimensions multiples de 4 m, étages de 4 m. Le sol des villages est à une hauteur de construction.
