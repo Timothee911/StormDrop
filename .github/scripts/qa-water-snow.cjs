@@ -40,8 +40,8 @@ const puppeteer = require('puppeteer');
       p.crouchToggle = false; window.advanceTime(4500);
       out.up = { rel: p.pos.y - p.waterSurf, pose: p.waterPose };
       // 4. vers la plage : nage -> pataugeage -> terre ferme
-      p.pos.set(395, -0.9, 0); p.vel.set(0, 0, 0);
-      g.setCam(Math.PI / 2, 0); g.keys.KeyW = true;
+      p.pos.set(-340, -0.9, 156); p.vel.set(0, 0, 0);
+      g.setCam(-Math.PI / 2, 0); g.keys.KeyW = true;
       const seen = new Set(); let wadeSpeed = 0, landSpeed = 0;
       for (let i = 0; i < 70; i++) {
         window.advanceTime(200);
