@@ -4120,7 +4120,7 @@ function touchInit() {
   });
   $t('tRotate').addEventListener('click', () => press(BIND.reload));
   $t('tMaterial').addEventListener('click', () => press(BIND.matCycle));
-  $t('tEditReset').addEventListener('click', () => { if (editing) resetEdit(); });
+  $t('tEditReset').addEventListener('click', () => { if (editing) { editing.mask = 0; editing.paint = null; sfx('click', .4); } }); // en édition : tout effacer (VALIDER rend la pièce pleine)
   $t('tEditCancel').addEventListener('click', () => { cancelEdit(); touchSyncFn(); });
   // boutons de pièces de construction : gros boutons dédiés au pouce, visibles en mode CONS
   for (const b of ui.querySelectorAll('#tPieces .tp')) {
