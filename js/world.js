@@ -76,6 +76,9 @@ export const POIS = [
   { name: 'Chalets Givrés', x: 41, z: 256, r: 28, style: 'chalet' },
 ];
 for (const p of POIS) p.h = Math.max(2.5, rawH(p.x, p.z));
+// Villages : plateau calé sur la grille de construction (multiples de 4 m) pour que
+// les sols, plafonds et toits des maisons tombent pile sur les étages des constructions.
+for (const p of POIS) if (!p.spy) p.h = Math.max(4, Math.round(p.h / 4) * 4);
 // La Grotte : le POI reste un plateau (13,4) côté île mais la caverne est
 // désormais SÈCHE (sol 3,4, au-dessus de la mer) et entièrement CACHÉE sous
 // la montagne rocheuse : plus de rampe à ciel ouvert ni de cheminée — la seule
