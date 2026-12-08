@@ -44,7 +44,7 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 
 ## Montagnes infranchissables et cascade élargie (v24)
 
-- Toutes les montagnes ont des flancs en roche grise qu'on ne peut pas gravir : on glisse au pied, même en sautant. C'est le cas du massif du nord, qui se dresse maintenant en falaises au-dessus de la plaine, de la montagne de La Grotte et des reliefs montagneux. Sur une montagne, la limite tombe à ~24° de pente au-dessus de 12 m environ. Les replats des sommets restent verts, les hauts sommets gardent leur neige, et les collines basses restent praticables.
+- Toutes les montagnes ont des flancs en roche grise qu'on ne peut pas gravir : on glisse au pied, même en sautant. C'est le cas du massif du nord, qui se dresse maintenant en falaises au-dessus de la plaine, de la montagne de La Grotte et des reliefs montagneux. Sur une montagne, la limite tombe à ~24° de pente au-dessus de 8 à 13 m environ. Les replats des sommets restent verts, les hauts sommets gardent leur neige, et les collines basses restent praticables.
 - Cascade : la nappe s'évase en tombant jusqu'à couvrir toute la façade de la grotte, et ses bords se replient contre la paroi du cirque. Vue de côté, on ne voit plus l'entrée derrière l'eau.
 
 ## Cascade pleine, falaises infranchissables et grotte réaliste (v23)

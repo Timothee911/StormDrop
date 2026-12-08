@@ -111,8 +111,8 @@ const puppeteer = require('puppeteer');
         for (let r = 140; r > 20; r -= 2) for (let a = 0; a < 6.28; a += 0.35) {
           const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, h = H(x, z);
           if (h < 4 || h > 12 || g.POIS.some((q) => Math.hypot(x - q.x, z - q.z) < q.r * 1.7)) continue;
-          const x2 = x - Math.cos(a) * 12, z2 = z - Math.sin(a) * 12;
-          if (R.mountainW(x2, z2, H(x2, z2)) < 0.8 || H(x2, z2) < h + 6) continue;
+          const x2 = x - Math.cos(a) * 25, z2 = z - Math.sin(a) * 25;
+          if (R.mountainW(x2, z2, H(x2, z2)) < 0.8 || H(x2, z2) < h + 12) continue;
           p.mode = 'ground'; p.pos.set(x, h + 0.05, z); p.vel.set(0, 0, 0); p.grounded = true;
           const yaw = Math.atan2(Math.cos(a), Math.sin(a)); g.setCam(yaw, 0); g.keys.KeyW = true; let maxY = p.pos.y;
           for (let i = 0; i < 60; i++) { window.advanceTime(100); if (i % 6 === 0) g.keys.Space = !g.keys.Space; maxY = Math.max(maxY, p.pos.y); }

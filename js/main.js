@@ -2964,7 +2964,7 @@ function applyGravity(ch, dt) {
 // déplacement qui monte la pente est annulée, et on glisse vers le bas (on ne grimpe pas en sautant).
 function steepTerrain(ch, ox, oz, dt) {
   ch.sliding = false;
-  if (ch.inWater || ch.vehicle) return;
+  if (ch.vehicle) return; // nageurs compris : on ne se hisse pas sur une falaise depuis l'eau
   const x = ch.pos.x, z = ch.pos.z, h = terrainH(x, z);
   // jusqu'à 2,2 m au-dessus de la paroi : un saut ne permet pas de « monter » une falaise par petits bonds
   if (ch.pos.y > h + 2.2 || underGrotto(x, z, ch.pos.y)) return;

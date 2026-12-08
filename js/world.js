@@ -267,7 +267,7 @@ export function mountainW(x, z, h) {
   w = Math.max(w, 1 - smooth(56, 68, Math.hypot(x - GROTTO.cavernX, z - GROTTO.cavernZ)));
   const mt = Math.max(0, fbm(x * 0.006 + 11, z * 0.006 + 2) - 0.46) * 2.3;
   w = Math.max(w, smooth(0.12, 0.22, mt));
-  return w * smooth(11, 16, h);
+  return w * smooth(8, 13, h);
 }
 export function slopeLimit(x, z, h) { return SLOPE_MAX + (SLOPE_MOUNT - SLOPE_MAX) * mountainW(x, z, h); }
 
