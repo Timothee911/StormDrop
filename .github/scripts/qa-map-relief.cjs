@@ -85,9 +85,10 @@ const puppeteer = require('puppeteer');
     const cl = await page.evaluate(() => {
       const g = window.__game, p = g.player, F = g.relief.FALLS, H = g.terrainH;
       let best = null;
-      for (let dx = 7; dx <= 14 && !best; dx += 0.5) for (let dz = -2; dz <= 4; dz += 0.25) {
-        const x = F.x + dx, z = F.z + dz, e = 0.6, gr = Math.hypot(H(x + e, z) - H(x - e, z), H(x, z + e) - H(x, z - e)) / (2 * e);
-        if (gr > 1.6 && H(x, z + 1.5) < H(x, z) - 1) { best = { x, z: z + 1.6 }; break; }
+      // pied de la paroi, à l'écart de l'entrée de la grotte : sol bas, falaise 2 m devant (vers -z)
+      for (let dx = 7; dx <= 14 && !best; dx += 0.5) for (let dz = 8; dz >= -2; dz -= 0.25) {
+        const x = F.x + dx, z = F.z + dz;
+        if (H(x, z) < F.floor + 1.5 && H(x, z - 2) > H(x, z) + 6) { best = { x, z }; break; }
       }
       if (!best) return { found: false };
       const h0 = H(best.x, best.z);

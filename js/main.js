@@ -2960,7 +2960,8 @@ function steepTerrain(ch, ox, oz, dt) {
   ch.sliding = false;
   if (ch.inWater || ch.vehicle) return;
   const x = ch.pos.x, z = ch.pos.z, h = terrainH(x, z);
-  if (ch.pos.y > h + 0.45 || underGrotto(x, z, ch.pos.y)) return;
+  // jusqu'à 2,2 m au-dessus de la paroi : un saut ne permet pas de « monter » une falaise par petits bonds
+  if (ch.pos.y > h + 2.2 || underGrotto(x, z, ch.pos.y)) return;
   // exceptions : fosse du sous-sol de l'Agence (sous les dalles) et montagne de La Grotte (relief de jeu à part)
   if (x > AGENCY_BASE.x0 - 3 && x < AGENCY_BASE.x1 + 3 && z > AGENCY_BASE.z0 - 3 && z < AGENCY_BASE.z1 + 3) return;
   if (Math.hypot(x - GROTTO.cavernX, z - GROTTO.cavernZ) < CLIFF_SKIP_GROTTO) return;
@@ -2971,6 +2972,7 @@ function steepTerrain(ch, ox, oz, dt) {
   const nx = gx / g, nz = gz / g, up = (x - ox) * nx + (z - oz) * nz;
   if (up > 0) { ch.pos.x -= nx * up; ch.pos.z -= nz * up; }
   const k = Math.min(1, (g - SLOPE_MAX) / 0.4 + 0.35);
+  if (ch.pos.y > h + 0.45) return; // en l'air : seulement bloqué, la glissade reprend au contact
   ch.vel.x -= nx * 14 * k * dt; ch.vel.z -= nz * 14 * k * dt;
   ch.sliding = true;
 }
