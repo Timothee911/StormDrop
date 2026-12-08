@@ -127,6 +127,29 @@ const puppeteer = require('puppeteer');
     });
     check('montagnes : flancs infranchissables (massif, montagne de La Grotte)', mt.every((m) => m && m.blocked), mt);
 
+    // 3d) rampe d'accès : depuis la plaine on monte à pied jusqu'au grand plateau vert du massif
+    const rp = await page.evaluate(() => {
+      const g = window.__game, p = g.player, R = g.relief.MASSIF_RAMP, H = g.terrainH;
+      const sx = R.bx + (R.bx - R.ax) * 0.1, sz = R.bz + (R.bz - R.az) * 0.1, h0 = H(sx, sz);
+      p.mode = 'ground'; p.pos.set(sx, h0 + 0.05, sz); p.vel.set(0, 0, 0); p.grounded = true;
+      const tx = R.ax - 18, tz = R.az - 6; g.keys.KeyW = true; let maxY = p.pos.y;
+      for (let i = 0; i < 320; i++) {
+        g.setCam(Math.atan2(-(tx - p.pos.x), -(tz - p.pos.z)), 0); window.advanceTime(100); maxY = Math.max(maxY, p.pos.y);
+        if (Math.hypot(tx - p.pos.x, tz - p.pos.z) < 3) break;
+      }
+      g.keys.KeyW = false;
+      // plateau : surface marchable (pente douce) au-dessus de 22 m autour du sommet de la rampe
+      let flat = 0;
+      for (let x = R.ax - 60; x <= R.ax + 30; x += 3) for (let z = R.az - 40; z <= R.az + 30; z += 3) {
+        const h = H(x, z); if (h < 22) continue;
+        const sl = Math.max(Math.abs(H(x + 1, z) - H(x - 1, z)), Math.abs(H(x, z + 1) - H(x, z - 1))) / 2;
+        if (sl < g.relief.slopeLimit(x, z, h)) flat++;
+      }
+      return { start: +h0.toFixed(1), reached: +maxY.toFixed(1), end: +p.pos.y.toFixed(1), flat };
+    });
+    check('massif : une rampe douce monte de la plaine jusqu\'au plateau', rp.start < 14 && rp.end > 24, rp);
+    check('massif : grand plateau vert marchable au sommet', rp.flat > 250, rp);
+
     // 4) circuit : piste plate, voitures sur la grille, chrono au tour
     const ck = await page.evaluate(() => {
       const g = window.__game, C = g.relief.circuit, P = g.POIS.find((q) => q.key === 'circuit');

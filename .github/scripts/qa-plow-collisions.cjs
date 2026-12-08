@@ -128,10 +128,10 @@ const puppeteer = require('puppeteer');
       const rocks = [];
       for (let k = 0; k < 600 && rocks.length < 40; k++) {
         const x = (Math.random() - 0.5) * 800, z = (Math.random() - 0.5) * 800;
-        for (const c of g.near(x, z, 30)) if (c.ell && c.ell.dome && c.rock.alive && !rocks.includes(c) && g.near(c.ell.x, c.ell.z, c.ell.rx + 4).length === 1) rocks.push(c);
+        for (const c of g.near(x, z, 30)) if (c.ell && c.ell.dome && c.rock.alive && !rocks.includes(c) && g.near(c.ell.x, c.ell.z, c.ell.rx + 4).length === 1 && Math.abs(g.terrainH(c.ell.x - c.ell.rx - 2, c.ell.z) - c.ell.base) < 0.06 && Math.abs(g.terrainH(c.ell.x - c.ell.rx - 0.5, c.ell.z) - c.ell.base) < 0.06) rocks.push(c); // abord de niveau avec le pied du rocher (sinon la marche fait plus de 0,32 : on bute, voulu)
       }
       const small = rocks.find((c) => c.ell.rx < 1.0), big = rocks.find((c) => c.ell.rx > 2.0);
-      if (small) { const e = small.ell; walk(e.x - e.rx - 2, e.z, 1.2); out.small = { over: p.pos.x > e.x - 0.2, y: +(p.pos.y - e.base).toFixed(2) }; }
+      if (small) { const e = small.ell; walk(e.x - e.rx - 2, e.z, 1.2); out.small = { over: p.pos.x > e.x - 0.2, y: +(p.pos.y - e.base).toFixed(2), at: [+e.x.toFixed(1), +e.z.toFixed(1), +e.rx.toFixed(2), +(e.ry || 0).toFixed(2)], px: +p.pos.x.toFixed(2) }; }
       if (big) { const e = big.ell; walk(e.x - e.rx - 2, e.z, 1.5); out.big = { stopped: p.pos.x < e.x - e.rx * 0.6, gap: +((e.x - p.pos.x) - e.rx).toFixed(2) }; }
       return out;
     });

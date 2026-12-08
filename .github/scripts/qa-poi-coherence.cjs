@@ -112,6 +112,11 @@ const puppeteer = require(path.resolve(process.cwd(), 'node_modules/puppeteer'))
       c = await walk('w', 900);
       check(`atrium protégé au ${title}`, c.z < -7.3 && Math.abs(c.y - (9 + dy)) < 0.15, c);
     }
+    // balustrade du podium sud (x1,5 : AGENCY_K) : on ne passe plus au travers pour tomber sur le quai
+    await stage('agency', 18 * 1.5, 3.2, 20.5 * 1.5, Math.PI);
+    c = await walk('w', 1500);
+    const ag = await page.evaluate(() => { const q = window.__game.POIS.find((q) => q.key === 'agency'); return { z: q.z, top: q.h + 3.15 }; });
+    check('balustrade du podium de l’Agence solide', c.z - ag.z < 22.3 * 1.5 && Math.abs(c.y - ag.top) < 0.2, { ...c, agZ: ag.z, top: ag.top });
     await stage('shark', 0, 0.45, 5);
     c = await walk('w', 900);
     check('passage central entre les dents de la bouche', c.z < SZ + 1 && c.y >= 2.4, c);

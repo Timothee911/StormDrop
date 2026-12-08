@@ -42,6 +42,15 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 - 30, 50 ou 100 joueurs, modes Solo, Duo, Escouade avec coéquipiers IA.
 - Lobby avec groupe, amis, boutique du jour, passe de combat, défis, casier, paramètres.
 
+## Rampe vers le massif et collisions de l'Agence (v25)
+
+- **Accès au massif de la cascade** : une longue rampe douce part de la plaine du circuit (12 m) au sud-est et monte jusqu'au sommet (27 m). La pente diminue en haut pour arriver en douceur. On y monte à pied, sans sauter ni atterrir dessus.
+- **Grand plateau vert** au sommet du massif : les pics sont plus bas et le relief plus doux, avec une large pelouse où se promener au-dessus de la cascade. Les flancs restent des falaises grises infranchissables.
+- **Bassin devant l'Agence retiré** : la pelouse est libre entre le quai et la fontaine.
+- **Collisions de l'Agence revues** :
+  - toutes les balustrades (podiums, quai, tours, fontaine) sont solides, on ne tombe plus au travers ;
+  - collisions ajoutées sur les chaises des bureaux et de la salle de réunion, le fauteuil de Midas, les buis des podiums, les bidons de l'hélipad, les bordures du chemin, les bouches d'aération et les projecteurs du toit.
+
 ## Montagnes infranchissables et cascade élargie (v24)
 
 - Toutes les montagnes ont des flancs en roche grise qu'on ne peut pas gravir : on glisse au pied, même en sautant. C'est le cas du massif du nord, qui se dresse maintenant en falaises au-dessus de la plaine, de la montagne de La Grotte et des reliefs montagneux. Sur une montagne, la limite tombe à ~24° de pente au-dessus de 8 à 13 m environ. Les replats des sommets restent verts, les hauts sommets gardent leur neige, et les collines basses restent praticables.

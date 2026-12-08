@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { terrainH, POIS, ISLAND_R, OVAL_X, OVAL_Z, WORLD_R, CELL, mulberry32, fbm, vnoise, coastR, inPOI, biomeW, biomeAt, BIOME_NAMES, GROTTO, inGrotto, grottoCamCeil, grottoCamFloor, AGENCY_BASE, AGENCY_K, inAgencyBasement, RIVER, FALLS, CAVE, riverNear, riverSurfAt, terrainHNoCave, caveAt, terrainMeshH, SLOPE_MAX, SLOPE_MOUNT, mountainW, slopeLimit } from './world.js';
+import { terrainH, POIS, ISLAND_R, OVAL_X, OVAL_Z, WORLD_R, CELL, mulberry32, fbm, vnoise, coastR, inPOI, biomeW, biomeAt, BIOME_NAMES, GROTTO, inGrotto, grottoCamCeil, grottoCamFloor, AGENCY_BASE, AGENCY_K, inAgencyBasement, RIVER, FALLS, CAVE, riverNear, riverSurfAt, terrainHNoCave, caveAt, terrainMeshH, SLOPE_MAX, SLOPE_MOUNT, mountainW, slopeLimit, MASSIF_RAMP } from './world.js';
 import { initAudio, sfx, setVolumes, playMusic, stopMusic, setWind, setOcean, setFalls, audioInfo } from './audio.js';
 import { loadSettings, saveSettings, settingsForm, keyLabel } from './settings.js';
 import { createOutline } from './outline.js';
@@ -6623,13 +6623,14 @@ function buildSpyPOI(p) {
     hdeco(BOX, 0x46536e, BX - 1.4, LV[1] + 1.15, BZ - 7.2, 2.0, 1.1, 0.08); // écran mural
     hdeco(BOX, 0x3fa9ff, BX - 1.4, LV[1] + 1.15, BZ - 7.14, 1.9, 1.0, 0.04);
     hdeco(CYL_GEO, 0x8a8f98, BX - 3.4, LV[1] + 0.3, BZ - 6.5, 0.7, 0.6, 0.7); // fauteuil de Midas
+    propBox(BX - 3.4, LV[1], BZ - 6.5, 0.33, 0.33, 0.6);
     // 1er étage : SALLE DE RÉUNION (aile sud) — avec la CHAISE DORÉE de Midas
     // à la tête de la table, un coffre doré sur la table et deux lampes
     // suspendues en globes blancs (comme la salle de briefing de la vraie Agence)
     hdeco(BOX, 0xa8adb4, BX + 1.4, LV[1] + 0.36, BZ + 6.4, 3.4, 0.12, 1.5); // plateau
     hdeco(BOX, 0x8a8f98, BX + 1.4, LV[1] + 0.15, BZ + 6.4, 3.0, 0.3, 0.3);   // pied central
     propBox(BX + 1.4, LV[1], BZ + 6.4, 1.7, 0.75, 0.6);
-    for (const s of [-1, 1]) hdeco(BOX, 0x9aa1ab, BX + 1.4 + s * 1.1, LV[1] + 0.3, BZ + 5.3, 0.55, 0.6, 0.55); // chaises
+    for (const s of [-1, 1]) { hdeco(BOX, 0x9aa1ab, BX + 1.4 + s * 1.1, LV[1] + 0.3, BZ + 5.3, 0.55, 0.6, 0.55); propBox(BX + 1.4 + s * 1.1, LV[1], BZ + 5.3, 0.27, 0.27, 0.6); } // chaises
     hdeco(BOX, GOLD, BX + 1.4, LV[1] + 1.0, BZ + 6.4, 0.7, 0.5, 0.45);      // coffre doré sur la table
     { const chL = new THREE.PointLight(0xffd76e, 2.5, 6); chL.position.set(X(BX + 1.4), LV[1] + 1.4, Z(BZ + 6.4)); scene.add(chL); }
     // chaise dorée de Midas à la tête sud de la table (l'icône de l'Agence)
@@ -6722,6 +6723,7 @@ function buildSpyPOI(p) {
         hdeco(BOX, 0x3fa9ff, x + s * 0.26, ly + 1.25, z, 0.03, 0.6, 1.2);
         hdeco(BOX, 0x9aa1ab, x - s * 1.0, ly + 0.3, z, 0.55, 0.6, 0.55);
         propBox(x, ly, z, 0.55, 1.1, 0.85);
+        propBox(x - s * 1.0, ly, z, 0.27, 0.27, 0.6); // chaise
       };
       if (s < 0) {
         // RDC ouest : ARMURERIE (râteliers d'armes le long du mur, caisses, coffre)
@@ -6809,6 +6811,7 @@ function buildSpyPOI(p) {
         hb(hex, x - dx * 0.24, y + 0.5, z - dz * 0.24, dz ? 0.5 : 0.07, 0.55, dx ? 0.5 : 0.07);
         hb(0x2b2f36, x, y + 0.05, z, 0.06, 0.37, 0.06);
         hb(0x2b2f36, x, y, z, 0.5, 0.05, 0.08); hb(0x2b2f36, x, y, z, 0.08, 0.05, 0.5);
+        solid(x, y, z, 0.5, 0.5, 0.95);
       };
       const frame = (x, y, z, w, h, axis, hex) => { // tableau au mur (axis 'z' : mur nord/sud)
         const d = 0.05;
@@ -6983,6 +6986,7 @@ function buildSpyPOI(p) {
     for (const [vx, vz] of [[11.2, 2.5], [11.2, -2.5], [-11.8, -8.6]]) {
       hdeco(CYL_GEO, 0xa8adb4, BX + vx, 27.05, BZ + vz, 0.45, 0.8, 0.45);
       hdeco(CYL_GEO, 0x7f868f, BX + vx, 27.5, BZ + vz, 0.62, 0.1, 0.62);
+      propBox(BX + vx, 26.65, BZ + vz, 0.25, 0.25, 0.9);
     }
     for (const [tx, tz, th] of [[12, -9.1, 4.2], [11.4, -9.1, 3.0]]) {
       hdeco(BOX, 0xb2b7bd, BX + tx, 26.65 + th / 2, BZ + tz, 0.08, th, 0.08);
@@ -7030,6 +7034,10 @@ function buildSpyPOI(p) {
         if (posts) for (let i = 0; i <= n; i++) hdeco(BOX, TRIML, BX + x0 + (x1 - x0) * i / n, y + 0.4, BZ + z0 + (z1 - z0) * i / n, 0.16, 0.8, 0.16);
         hdeco(BOX, TRIML, BX + (x0 + x1) / 2, y + 0.84, BZ + (z0 + z1) / 2, 0.22, 0.1, L, 0, a, 0);
         hdeco(BOX, TRIML, BX + (x0 + x1) / 2, y + 0.1, BZ + (z0 + z1) / 2, 0.2, 0.12, L, 0, a, 0);
+        // collision : on ne passe plus à travers les garde-corps (ni ne tombe des podiums par là)
+        const ax = Math.abs(x1 - x0) < 0.05 * L, az = Math.abs(z1 - z0) < 0.05 * L;
+        if (ax || az) propBox(BX + (x0 + x1) / 2, y, BZ + (z0 + z1) / 2, ax ? 0.14 : L / 2 + 0.08, az ? 0.14 : L / 2 + 0.08, 1.0);
+        else { const m = Math.ceil(L / 0.5); for (let i = 0; i < m; i++) { const t = (i + 0.5) / m; propBox(BX + x0 + (x1 - x0) * t, y, BZ + z0 + (z1 - z0) * t, 0.12 + Math.abs(x1 - x0) / m / 2, 0.12 + Math.abs(z1 - z0) / m / 2, 1.0); } }
       };
       const circRail = (cx, cz, r, y, n = 28, gapA = null) => {
         for (let i = 0; i < n; i++) {
@@ -7121,7 +7129,7 @@ function buildSpyPOI(p) {
           hdeco(SPH_GEO, 0x6fb83a, BX + tx, th + 4.4, BZ + tz, 4.2, 3.6, 4.2);
           hdeco(SPH_GEO, 0x82c845, BX + tx + 0.7, th + 5.2, BZ + tz - 0.4, 3.0, 2.4, 3.0);
         }
-        for (const [bx, bz] of [[sx * 9.2, 19.8], [sx * 21.5, 20.6]]) hdeco(SPH_GEO, 0x3f8f3a, BX + bx, g + 3.15 + 0.7, BZ + bz, 1.5, 1.4, 1.5);
+        for (const [bx, bz] of [[sx * 9.2, 19.8], [sx * 21.5, 20.6]]) { hdeco(SPH_GEO, 0x3f8f3a, BX + bx, g + 3.15 + 0.7, BZ + bz, 1.5, 1.4, 1.5); propBox(BX + bx, g + 3.15, BZ + bz, 0.55, 0.55, 1.3); }
         // bancs bleus aux deux bouts du quai
         for (const ex of [29.5]) {
           hdeco(BOX, 0x2c6fbb, BX + sx * ex, g + 0.5, BZ + 25.2, 1.0, 0.14, 1.9);
@@ -7200,6 +7208,7 @@ function buildSpyPOI(p) {
       hdeco(BOX, 0xb03a2e, HX + 3.1, PT + 0.65, HZ + 3.2, 0.7, 0.8, 0.7);
       hdeco(BOX, 0xe6e8eb, HX + 2.3, PT + 0.65, HZ + 3.2, 0.7, 0.8, 0.7);
       hdeco(BOX, 0x9aa0a8, HX + 2.7, PT + 1.15, HZ + 3.2, 1.8, 0.08, 1.0);
+      propBox(HX + 2.7, PT + 0.25, HZ + 3.2, 0.75, 0.38, 0.95);
       // ESCALIER D'ACIER : 5 marches qui descendent vers le chemin (au sud)
       for (let i = 0; i < 5; i++) {
         const top = PT + 0.4 - 0.45 * (i + 1);
@@ -7215,6 +7224,7 @@ function buildSpyPOI(p) {
         hdeco(BOX, 0xe6e8eb, HX + s * 2.1, p.h + 0.45, HZ + 10.5, 0.3, 0.9, 4.6);
         hdeco(BOX, 0xe6e8eb, HX + s * 2.1, p.h + 0.75, HZ + 8.0, 0.3, 0.5, 0.3);
         hdeco(BOX, 0xe6e8eb, HX + s * 2.1, p.h + 0.75, HZ + 12.9, 0.3, 0.5, 0.3);
+        propBox(HX + s * 2.1, p.h, HZ + 10.5, 0.15, 2.45, 1.0);
       }
       { const H = curHouse; curHouse = null; finishHouse(H); }
     }
@@ -7326,6 +7336,7 @@ function buildSpyPOI(p) {
       const bx = BX + sx * 10.8, bz = BZ + sz * 6.5;
       hdeco(CYL_GEO, 0x8a8f98, bx, 26.95, bz, 0.5, 0.5, 0.5);
       hdeco(BOX, 0x6b7584, bx, 27.4, bz, 0.55, 0.45, 0.55);
+      propBox(bx, 26.65, bz, 0.3, 0.3, 1.3);
       const head = new THREE.Group();
       const beam = new THREE.Mesh(new THREE.ConeGeometry(2.1, 22, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xbfd8ff, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
       beam.position.y = 11; beam.rotation.x = Math.PI; head.add(beam);
@@ -11882,7 +11893,7 @@ window.render_game_to_text = () => JSON.stringify({
   build: { piece: buildPiece, rotation: buildRot, editing: !!editing }, marker: { on: marker.on, pos: marker.pos.toArray() }, shoulder: shoulderSide, inventoryOpen: touchBagOpen,
   alive: chars.filter((c) => c.alive && !c.hench).length, storm: { phase: storm.phase, r: Math.round(storm.r), stage: storm.stage }, builds: builds.size,
 });
-window.__game = { houses: grassHouses, relief: { RIVER, FALLS, CAVE, caveAt, terrainMeshH, mountainW, slopeLimit, riverNear: (x, z, pad) => { const r = riverNear(x, z, pad); return r && { ...r }; }, riverSurfAt, get circuit() { return circuit; }, circuitProgress, fallsCave }, rocks, clouds, get play() { return play; }, fx, flora, grass, doors, structs, rebuildHouse, towers, outline,
+window.__game = { houses: grassHouses, relief: { RIVER, FALLS, CAVE, MASSIF_RAMP, caveAt, terrainMeshH, mountainW, slopeLimit, riverNear: (x, z, pad) => { const r = riverNear(x, z, pad); return r && { ...r }; }, riverSurfAt, get circuit() { return circuit; }, circuitProgress, fallsCave }, rocks, clouds, get play() { return play; }, fx, flora, grass, doors, structs, rebuildHouse, towers, outline,
   ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, resetEdit, debris, explodeAt, houseZones, buildBlocked, buildBaseY, get debrisAwake() { return debAwake; }, colsRaw: (x, z, r) => queryCols(x, z, r, []).filter((c) => c.alive !== false), exitVehicle, colsAt: (x, z, r) => { const o = []; queryCols(x, z, r, o); return o.filter((c) => c.alive !== false).map((c) => ({ kind: c.kind, type: c.type, minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, minY: c.minY, maxY: c.maxY, passable: !!c.passable })); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
   PHASES, stormDamageFor, get playerTotal() { return PLAYER_TOTAL; }, propCols, binds: BIND, settings: SET, get busEnded() { return bus.ended; }, matGain, matFlights: () => matFlights.length, pickTrailPool, goDown, reviveChar, canGoDown, ping, pingAhead, get marker() { return marker; },
   // capture libre (QA visuelle) : rendu depuis un point de vue arbitraire
