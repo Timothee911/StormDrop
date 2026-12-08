@@ -86,7 +86,18 @@ export const ISLETS = [
 // MASSIF DU NORD : un haut plateau (~26 m) coiffé de trois sommets enneigés, d'où
 // part la rivière ; son rebord sud est creusé d'un cirque où tombe la cascade.
 export const MASSIF = { x: S(-70), z: S(-215), rx: 80 * 1.15, rz: 52 * 1.15, top: 26,
-  peaks: [{ x: S(-100), z: S(-228), a: 34, r: 46 }, { x: S(-40), z: S(-242), a: 27, r: 38 }, { x: S(-72), z: S(-256), a: 20, r: 30 }] };
+  peaks: [{ x: S(-100), z: S(-232), a: 34, r: 33 }, { x: S(-40), z: S(-246), a: 27, r: 27 }, { x: S(-72), z: S(-258), a: 20, r: 22 }] };
+// RAMPE D'ACCÈS AU MASSIF : une longue colline en pente douce (≤ ~15°) qui part du plateau (côté est)
+// et descend vers la plaine du circuit ; sommet d'herbe praticable et flancs en talus
+export const MASSIF_RAMP = { ax: -5, az: -258, bx: 62, bz: -192, ha: 27, hb: 12, w: 9 };
+function rampAt(x, z) {
+  const R = MASSIF_RAMP, ex = R.bx - R.ax, ez = R.bz - R.az, L2 = ex * ex + ez * ez;
+  const t = ((x - R.ax) * ex + (z - R.az) * ez) / L2;
+  if (t < -0.05 || t > 1.25) return null;
+  const tc = Math.max(0, Math.min(1, t)), d = Math.abs((x - R.ax) * ez - (z - R.az) * ex) / Math.sqrt(L2);
+  const hr = R.ha + (R.hb - R.ha) * smooth(0, 1, tc) - Math.max(0, t - 1) * Math.sqrt(L2) * 0.35;
+  return { h: hr - Math.max(0, d - R.w) * 0.75, core: (1 - smooth(R.w, R.w + 4, d)) * (1 - smooth(1, 1.12, t)) };
+}
 function massifH(x, z) {
   const q = Math.hypot((x - MASSIF.x) / MASSIF.rx, (z - MASSIF.z) / MASSIF.rz);
   if (q > 2.2) return -99;
@@ -94,7 +105,7 @@ function massifH(x, z) {
   let h = MASSIF.top * k;
   for (const p of MASSIF.peaks) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r) h += p.a * Math.pow(1 - d / p.r, 1.4); }
   const rid = 1 - Math.abs(2 * vnoise(x * 0.045 + 3, z * 0.045 - 5) - 1);
-  return h + rid * 4.5 * k + (fbm(x * 0.09, z * 0.09) - 0.5) * 2 * k;
+  return h + rid * 2.2 * k + (fbm(x * 0.09, z * 0.09) - 0.5) * 1.2 * k; // dessus du plateau plus régulier : grand replat d'herbe
 }
 
 function rawH(x, z) {
@@ -112,6 +123,7 @@ function rawH(x, z) {
   if (bw.desert > 0.01) h += bw.desert * (1 - Math.abs(2 * vnoise(x * 0.03 + z * 0.012, z * 0.055 - 4) - 1)) * 4.2;
   h += cl * 9 * smooth(coast * 0.7, coast * 0.88, r); // falaises : la côte se relève avant de plonger
   h = Math.max(h, massifH(x, z));
+  { const rp = rampAt(x, z); if (rp && rp.h > h) h = rp.h; }
   h = h * m + (1 - m) * -6;
   for (const i of ISLETS) {
     const d = Math.hypot(x - i.x, z - i.z);
@@ -267,6 +279,7 @@ export function mountainW(x, z, h) {
   w = Math.max(w, 1 - smooth(56, 68, Math.hypot(x - GROTTO.cavernX, z - GROTTO.cavernZ)));
   const mt = Math.max(0, fbm(x * 0.006 + 11, z * 0.006 + 2) - 0.46) * 2.3;
   w = Math.max(w, smooth(0.12, 0.22, mt));
+  const rp = rampAt(x, z); if (rp) w *= 1 - rp.core; // la rampe reste une colline d'herbe praticable
   return w * smooth(8, 13, h);
 }
 export function slopeLimit(x, z, h) { return SLOPE_MAX + (SLOPE_MOUNT - SLOPE_MAX) * mountainW(x, z, h); }
