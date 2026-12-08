@@ -90,7 +90,7 @@ export const MASSIF = { x: S(-70), z: S(-215), rx: 80 * 1.15, rz: 52 * 1.15, top
 function massifH(x, z) {
   const q = Math.hypot((x - MASSIF.x) / MASSIF.rx, (z - MASSIF.z) / MASSIF.rz);
   if (q > 2.2) return -99;
-  const k = 1 - smooth(1, 1.8, q);
+  const k = 1 - smooth(1, 1.5, q); // flancs raides : le massif se dresse en falaises au-dessus de la plaine
   let h = MASSIF.top * k;
   for (const p of MASSIF.peaks) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r) h += p.a * Math.pow(1 - d / p.r, 1.4); }
   const rid = 1 - Math.abs(2 * vnoise(x * 0.045 + 3, z * 0.045 - 5) - 1);
@@ -256,6 +256,20 @@ export function terrainH(x, z) {
   if (CAVE.ready && x > CAVE.bx0 && x < CAVE.bx1 && z > CAVE.bz0 && z < CAVE.bz1) { const c = caveAt(x, z); if (c && c.sd < 0) return c.floor; }
   return terrainHNoCave(x, z);
 }
+
+// MONTAGNES : poids 0..1 (massif du nord, montagne de La Grotte, reliefs montagneux du bruit
+// « mount ») au-dessus de ~12 m. Sur une montagne, la pente praticable tombe à SLOPE_MOUNT :
+// les flancs sont de la roche grise qu'on ne peut pas gravir (seuls les replats restent verts).
+export const SLOPE_MAX = 1.2, SLOPE_MOUNT = 0.45;
+export function mountainW(x, z, h) {
+  const qm = Math.hypot((x - MASSIF.x) / MASSIF.rx, (z - MASSIF.z) / MASSIF.rz);
+  let w = 1 - smooth(1.55, 1.9, qm);
+  w = Math.max(w, 1 - smooth(56, 68, Math.hypot(x - GROTTO.cavernX, z - GROTTO.cavernZ)));
+  const mt = Math.max(0, fbm(x * 0.006 + 11, z * 0.006 + 2) - 0.46) * 2.3;
+  w = Math.max(w, smooth(0.12, 0.22, mt));
+  return w * smooth(8, 13, h);
+}
+export function slopeLimit(x, z, h) { return SLOPE_MAX + (SLOPE_MOUNT - SLOPE_MAX) * mountainW(x, z, h); }
 
 export function inPOI(x, z, pad = 0) {
   for (const p of POIS) if (Math.hypot(x - p.x, z - p.z) < p.r + pad) return p;

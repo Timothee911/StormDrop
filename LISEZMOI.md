@@ -42,6 +42,11 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 - 30, 50 ou 100 joueurs, modes Solo, Duo, Escouade avec coéquipiers IA.
 - Lobby avec groupe, amis, boutique du jour, passe de combat, défis, casier, paramètres.
 
+## Montagnes infranchissables et cascade élargie (v24)
+
+- Toutes les montagnes ont des flancs en roche grise qu'on ne peut pas gravir : on glisse au pied, même en sautant. C'est le cas du massif du nord, qui se dresse maintenant en falaises au-dessus de la plaine, de la montagne de La Grotte et des reliefs montagneux. Sur une montagne, la limite tombe à ~24° de pente au-dessus de 8 à 13 m environ. Les replats des sommets restent verts, les hauts sommets gardent leur neige, et les collines basses restent praticables.
+- Cascade : la nappe s'évase en tombant jusqu'à couvrir toute la façade de la grotte, et ses bords se replient contre la paroi du cirque. Vue de côté, on ne voit plus l'entrée derrière l'eau.
+
 ## Cascade pleine, falaises infranchissables et grotte réaliste (v23)
 
 - Cascade : nappe d'eau pleine, sans trous, d'un turquoise profond et vitreux au rebord, avec des filets clairs et sombres. Elle se strie d'écume blanche en tombant et se raccorde à la rivière.

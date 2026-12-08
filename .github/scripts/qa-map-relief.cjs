@@ -103,6 +103,30 @@ const puppeteer = require('puppeteer');
     check('falaise : on ne gravit pas une paroi trop raide (même en sautant)', cl.found && cl.climb < 2.6, cl);
     check('grotte : vasque remplie d\'eau', cl.pool > 0.4, cl);
 
+    // 3c) montagnes : les flancs (massif du nord, montagne de La Grotte) ne se gravissent pas
+    const mt = await page.evaluate(() => {
+      const g = window.__game, p = g.player, R = g.relief, H = g.terrainH, out = [];
+      const tryClimb = (cx, cz) => {
+        // pied du flanc : on part de loin et on marche vers le centre de la montagne
+        for (let r = 140; r > 20; r -= 2) for (let a = 0; a < 6.28; a += 0.35) {
+          const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, h = H(x, z);
+          if (h < 4 || h > 12 || g.POIS.some((q) => Math.hypot(x - q.x, z - q.z) < q.r * 1.7)) continue;
+          const x2 = x - Math.cos(a) * 25, z2 = z - Math.sin(a) * 25;
+          if (R.mountainW(x2, z2, H(x2, z2)) < 0.8 || H(x2, z2) < h + 12) continue;
+          p.mode = 'ground'; p.pos.set(x, h + 0.05, z); p.vel.set(0, 0, 0); p.grounded = true;
+          const yaw = Math.atan2(Math.cos(a), Math.sin(a)); g.setCam(yaw, 0); g.keys.KeyW = true; let maxY = p.pos.y;
+          for (let i = 0; i < 60; i++) { window.advanceTime(100); if (i % 6 === 0) g.keys.Space = !g.keys.Space; maxY = Math.max(maxY, p.pos.y); }
+          g.keys.KeyW = false; g.keys.Space = false;
+          const top = H(x2, z2);
+          return { start: +h.toFixed(1), top: +top.toFixed(1), reached: +maxY.toFixed(1), blocked: maxY < top - 4 };
+        }
+        return null;
+      };
+      out.push(tryClimb(R.FALLS.x + 6, -268), tryClimb(269, 165));
+      return out;
+    });
+    check('montagnes : flancs infranchissables (massif, montagne de La Grotte)', mt.every((m) => m && m.blocked), mt);
+
     // 4) circuit : piste plate, voitures sur la grille, chrono au tour
     const ck = await page.evaluate(() => {
       const g = window.__game, C = g.relief.circuit, P = g.POIS.find((q) => q.key === 'circuit');
