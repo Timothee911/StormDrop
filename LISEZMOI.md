@@ -42,6 +42,16 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 - 30, 50 ou 100 joueurs, modes Solo, Duo, Escouade avec coéquipiers IA.
 - Lobby avec groupe, amis, boutique du jour, passe de combat, défis, casier, paramètres.
 
+## Cascade pleine, falaises infranchissables et grotte réaliste (v23)
+
+- Cascade : nappe d'eau pleine, sans trous, d'un turquoise profond et vitreux au rebord, avec des filets clairs et sombres. Elle se strie d'écume blanche en tombant et se raccorde à la rivière.
+- Falaises : toute pente trop raide (plus de 50° environ) est en roche grise nue, avec des strates, des fissures et du lichen. Il n'y pousse pas d'herbe et on ne peut pas la gravir : on glisse au pied, même en sautant. La montagne de La Grotte et la fosse de l'Agence ne sont pas concernées.
+- Grotte :
+  - roche en relief (grain minéral, veines, calcite des concrétions) ;
+  - roche mouillée sombre et brillante au sol et à l'entrée ;
+  - éclairage contrasté : le fond est sombre et la lueur des cristaux domine.
+- Une vraie vasque creusée dans la salle : l'eau est claire sur les bords et bleu-vert au centre. Des gouttes tombent de la voûte et font des ondes, et les reflets de l'eau dansent sur les parois. Il y a aussi des flaques dans le boyau.
+
 ## Carte agrandie, circuit sinueux, nouvelle eau et vraie grotte (v22)
 
 - Carte agrandie d'un quart : la toundra enneigée commence maintenant à plus de 160 m de l'Agence. Il y a plus d'arbres, de rochers et de végétation, et trois ponts sur la rivière.
