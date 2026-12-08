@@ -42,6 +42,14 @@ Les touches sont définies par position physique : le jeu affiche automatiquemen
 - 30, 50 ou 100 joueurs, modes Solo, Duo, Escouade avec coéquipiers IA.
 - Lobby avec groupe, amis, boutique du jour, passe de combat, défis, casier, paramètres.
 
+## Carte agrandie, circuit sinueux, nouvelle eau et vraie grotte (v22)
+
+- Carte agrandie d'un quart : la toundra enneigée commence maintenant à plus de 160 m de l'Agence. Il y a plus d'arbres, de rochers et de végétation, et trois ponts sur la rivière.
+- Circuit des Dunes refait : une piste sinueuse d'environ 530 m avec épingles, chicanes et grandes courbes, des vibreurs dans chaque virage et des murs de pneus à l'extérieur.
+- Rivière : nouvelle eau avec un courant visible, plus claire sur les bords et plus sombre au milieu, des reflets du ciel, de l'écume dans les rapides et le long des berges.
+- Cascade : deux nappes d'eau qui accélèrent dans leur chute, avec des bords irréguliers, une écume qui bouillonne au pied et des rochers moussus.
+- Grotte refaite en roche naturelle : entrée en arche cachée derrière la nappe d'eau, boyau sinueux qui monte doucement, puis une grande salle. La roche est du calcaire en strates, mouillé et moussu à l'entrée. Il y a des stalactites, des stalagmites, deux colonnes, des cristaux lumineux, un bassin turquoise, un coffre, des munitions et une arme légendaire.
+
 ## Nouvelle carte : relief, rivière, cascade, grotte et circuit (v21)
 
 - Côte redessinée : baies, estuaire, falaises et plages qui alternent, six îlots au large.

@@ -22,8 +22,8 @@ const puppeteer = require('puppeteer');
     // 1) relief statique
     const st = await page.evaluate(() => {
       const g = window.__game, R = g.relief, H = g.terrainH, RV = R.RIVER, F = R.FALLS;
-      let maxH = 0; for (let x = -200; x <= 60; x += 4) for (let z = -320; z <= -140; z += 4) maxH = Math.max(maxH, H(x, z));
-      let hills = 0; for (let x = -380; x <= 380; x += 10) for (let z = -380; z <= 380; z += 10) if (H(x, z) > 10) hills++;
+      let maxH = 0; for (let x = -250; x <= 75; x += 4) for (let z = -400; z <= -175; z += 4) maxH = Math.max(maxH, H(x, z));
+      let hills = 0; for (let x = -475; x <= 475; x += 10) for (let z = -475; z <= 475; z += 10) if (H(x, z) > 10) hills++;
       // rivière : surface au-dessus du lit tout du long, ne remonte jamais vers l'aval
       let bad = 0, up = 0, n = RV.x.length;
       for (let i = 0; i < n; i++) { if (H(RV.x[i], RV.z[i]) > RV.surf[i] - 0.6) bad++; if (i && RV.surf[i] > RV.surf[i - 1] + 1e-6) up++; }
@@ -31,7 +31,7 @@ const puppeteer = require('puppeteer');
       // POI : tous à terre
       const wet = g.POIS.filter((p) => !p.noFlat && !p.spy && H(p.x, p.z) < 1).map((p) => p.name);
       // îlots : terres émergées au-delà de la côte principale
-      let islet = 0; for (let a = 0; a < 6.283; a += 0.02) for (let r = 395; r < 470; r += 3) { const x = Math.cos(a) * r, z = Math.sin(a) * r; if (H(x, z) > 1.5) { islet++; break; } }
+      let islet = 0; for (let a = 0; a < 6.283; a += 0.02) for (let r = 505; r < 590; r += 3) { const x = Math.cos(a) * r, z = Math.sin(a) * r; if (H(x, z) > 1.5) { islet++; break; } }
       return { maxH: +maxH.toFixed(1), hills, n, bad, up, mouth: +mouth.toFixed(2), drop: +F.drop.toFixed(1), wet, islet };
     });
     check('massif montagneux (sommet > 45 m)', st.maxH > 45, st.maxH);
@@ -45,12 +45,12 @@ const puppeteer = require('puppeteer');
     // 2) grotte derrière la cascade : fermée, accessible, coffre et arme légendaire
     const cv = await page.evaluate(() => {
       const g = window.__game, R = g.relief, C = R.CAVE, F = R.FALLS, cave = R.fallsCave;
-      const r1 = C.rects[1], cx = (r1.x0 + r1.x1) / 2, cz = (r1.z0 + r1.z1) / 2;
+      const cx = C.room.x, cz = C.room.z;
       const roof = g.colsRaw(cx, cz, 1).filter((c) => c.minX <= cx && c.maxX >= cx && c.minZ <= cz && c.maxZ >= cz && c.minY > C.floor + 2.5);
       const chest = g.chests.find((c) => c.fallsCave);
       const legend = cave.loot && cave.loot.item && cave.loot.item.rarity >= 4;
       // la cascade masque l'entrée : l'entrée est juste derrière la nappe d'eau
-      const behind = C.rects.some((r) => F.x >= r.x0 && F.x <= r.x1 && F.z - 1 >= r.z0 && F.z - 1 <= r.z1);
+      const behind = R.caveAt(C.path[0].x, F.z - 1).sd < 0 && Math.abs(C.path[0].x - F.x) < 4;
       return { floor: +C.floor.toFixed(2), colliders: cave.colliders, roof: roof.length, chest: !!chest, legend: !!legend, behind, mesh: !!cave.mesh };
     });
     check('grotte : salle couverte (plafond solide)', cv.colliders > 20 && cv.roof > 0 && cv.mesh, cv);
@@ -61,14 +61,15 @@ const puppeteer = require('puppeteer');
     const walk = await page.evaluate(() => {
       const g = window.__game, p = g.player, R = g.relief, C = R.CAVE, F = R.FALLS;
       g.jumpFromBus(); window.advanceTime(1500); p.hp = p.shield = 10000; g.setDisguise(true);
-      p.mode = 'ground'; p.pos.set(-72.5, C.floor + 0.3, -167); p.vel.set(0, 0, 0); p.grounded = true;
+      const P0 = C.path[0]; p.mode = 'ground'; p.pos.set(P0.x, R.caveAt(P0.x, P0.z + 2.5).floor + 0.3, P0.z + 2.5); p.vel.set(0, 0, 0); p.grounded = true;
       window.advanceTime(600);
-      const r1 = C.rects[1], tx = (r1.x0 + r1.x1) / 2 + 1, tz = r1.z0 + 2.5;
-      for (let i = 0; i < 300; i++) {
-        const dx = tx - p.pos.x, dz = tz - p.pos.z, d = Math.hypot(dx, dz); if (d < 0.8) break;
+      // on suit le boyau sinueux point par point jusqu'au centre de la salle
+      for (const t of [...C.path, C.room]) for (let i = 0; i < 200; i++) {
+        const dx = t.x - p.pos.x, dz = t.z - p.pos.z, d = Math.hypot(dx, dz); if (d < 0.6) break;
         p.pos.x += dx / d * 0.08; p.pos.z += dz / d * 0.08; window.advanceTime(17);
       }
-      const inside = { x: +p.pos.x.toFixed(1), y: +p.pos.y.toFixed(2), z: +p.pos.z.toFixed(1), dry: !p.inWater, floorOk: Math.abs(p.pos.y - C.floor) < 0.8 };
+      const fl = R.caveAt(p.pos.x, p.pos.z);
+      const inside = { x: +p.pos.x.toFixed(1), y: +p.pos.y.toFixed(2), z: +p.pos.z.toFixed(1), dry: !p.inWater, room: Math.hypot(p.pos.x - C.room.x, p.pos.z - C.room.z) < 2, floorOk: !!fl && fl.sd < 0 && Math.abs(p.pos.y - fl.floor) < 0.8 };
       // courant : un nageur posé au milieu de la rivière dérive vers l'aval
       const RV = R.RIVER, i = Math.floor(RV.x.length * 0.55), x0 = RV.x[i], z0 = RV.z[i];
       p.pos.set(x0, RV.surf[i] - 0.9, z0); p.vel.set(0, 0, 0); p.grounded = false;
@@ -77,7 +78,7 @@ const puppeteer = require('puppeteer');
       const drift = (p.pos.x - x0) * RV.tx[i] + (p.pos.z - z0) * RV.tz[i];
       return { inside, swim: p.inWater, drift: +drift.toFixed(2), onRiver: !!rv };
     });
-    check('grotte : on marche à pied sec jusqu\'au fond', walk.inside.dry && walk.inside.floorOk && walk.inside.z < -172, walk.inside);
+    check('grotte : on marche à pied sec jusqu\'au fond', walk.inside.dry && walk.inside.floorOk && walk.inside.room, walk.inside);
     check('rivière : on y nage et le courant entraîne vers l\'aval', walk.swim && walk.drift > 1.5 && walk.onRiver, walk);
 
     // 4) circuit : piste plate, voitures sur la grille, chrono au tour

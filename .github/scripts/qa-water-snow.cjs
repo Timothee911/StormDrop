@@ -24,13 +24,13 @@ const puppeteer = require('puppeteer');
       g.jumpFromBus(); window.advanceTime(20000);
       g.setDisguise(true); p.hp = p.shield = 10000;
       // 1. flottaison : la ligne de flottaison suit la houle
-      p.mode = 'ground'; p.pos.set(450, -0.9, 0); p.vel.set(0, 0, 0); p.grounded = true;
+      p.mode = 'ground'; p.pos.set(580, -0.9, 0); p.vel.set(0, 0, 0); p.grounded = true;
       window.advanceTime(2500);
       const rel = [], surf = [];
       for (let i = 0; i < 20; i++) { window.advanceTime(100); rel.push(p.pos.y - p.waterSurf); surf.push(p.waterSurf); }
       out.float = { inWater: p.inWater, relMin: Math.min(...rel), relMax: Math.max(...rel), surfRange: Math.max(...surf) - Math.min(...surf), pose: p.waterPose };
       // 2. plongeon de 20 m : on s'enfonce puis on remonte, sans dégâts
-      p.pos.set(450, 20, 10); p.vel.set(0, 0, 0); p.grounded = false;
+      p.pos.set(580, 20, 10); p.vel.set(0, 0, 0); p.grounded = false;
       const hp0 = p.hp; let minY = 99;
       for (let i = 0; i < 80; i++) { window.advanceTime(50); minY = Math.min(minY, p.pos.y); }
       out.plunge = { minY, endRel: p.pos.y - p.waterSurf, lost: hp0 - p.hp, inWater: p.inWater };
@@ -40,7 +40,7 @@ const puppeteer = require('puppeteer');
       p.crouchToggle = false; window.advanceTime(4500);
       out.up = { rel: p.pos.y - p.waterSurf, pose: p.waterPose };
       // 4. vers la plage : nage -> pataugeage -> terre ferme
-      p.pos.set(-340, -0.9, 156); p.vel.set(0, 0, 0);
+      p.pos.set(-402, -0.9, 195); p.vel.set(0, 0, 0);
       g.setCam(-Math.PI / 2, 0); g.keys.KeyW = true;
       const seen = new Set(); let wadeSpeed = 0, landSpeed = 0;
       for (let i = 0; i < 70; i++) {
@@ -54,7 +54,7 @@ const puppeteer = require('puppeteer');
       g.keys.KeyW = false;
       out.shore = { seen: [...seen].join(''), wadeSpeed, landSpeed, x: p.pos.x, y: p.pos.y, tr: out.tr };
       // 5. neige : flocons et empreintes dans le massif enneigé
-      p.pos.set(12, g.terrainH(12, 120) + 0.1, 120); p.vel.set(0, 0, 0);
+      p.pos.set(15, g.terrainH(15, 240) + 0.1, 240); p.vel.set(0, 0, 0);
       g.setCam(Math.PI / 2, -0.3); window.advanceTime(4000);
       const f0 = g.footprints;
       g.keys.KeyW = true; window.advanceTime(2500); g.keys.KeyW = false;

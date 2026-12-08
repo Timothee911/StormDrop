@@ -80,12 +80,13 @@ const puppeteer = require(path.resolve(process.cwd(), 'node_modules/puppeteer'))
       await page.keyboard.up(key);
       return state;
     };
+    const SZ = await page.evaluate(() => window.__game.POIS.find((p) => p.key === 'shark').z); // repères relatifs au POI (la carte peut être mise à l'échelle)
     await stage('shark', 10, 0, 9.5);
     let c = await walk('w', 1900);
-    check('plage → terrasse par l’escalier extérieur', Math.abs(c.y - 7.5) < 0.15 && c.z < -247, c);
+    check('plage → terrasse par l’escalier extérieur', Math.abs(c.y - 7.5) < 0.15 && c.z < SZ - 1, c);
     await stage('shark', 0, 5, -3.5);
     c = await walk('w', 650);
-    check('entrée de la villa libre', c.z < -252 && Math.abs(c.y - 7.5) < 0.15, c);
+    check('entrée de la villa libre', c.z < SZ - 6 && Math.abs(c.y - 7.5) < 0.15, c);
     await stage('shark', -5.2, 5, -6.1);
     await walk('w', 1150);
     c = await walk('d', 550);
@@ -96,16 +97,16 @@ const puppeteer = require(path.resolve(process.cwd(), 'node_modules/puppeteer'))
     check('premier étage → toit par la trémie est', Math.abs(c.y - 15.9) < 0.15, c);
     await stage('shark', 0, 9.6, -6.5, Math.PI);
     c = await walk('w', 500);
-    check('porte → balcon sans trou dans le plancher', Math.abs(c.y - 12.1) < 0.15 && c.z > -250, c);
+    check('porte → balcon sans trou dans le plancher', Math.abs(c.y - 12.1) < 0.15 && c.z > SZ - 4, c);
     await stage('shark', 0, 13.4, -6, Math.PI);
     c = await walk('w', 800);
-    check('garde-corps du toit solide', c.z < -251 && c.z > -252.8 && Math.abs(c.y - 15.9) < 0.15, c);
+    check('garde-corps du toit solide', c.z < SZ - 5 && c.z > SZ - 6.8 && Math.abs(c.y - 15.9) < 0.15, c);
     await stage('shark', -12, 0, 12, Math.PI);
     c = await walk('w', 2400);
-    check('plage → ponton sans saut', Math.abs(c.y - 2.95) < 0.15 && c.z > -222, c);
+    check('plage → ponton sans saut', Math.abs(c.y - 2.95) < 0.15 && c.z > SZ + 24, c);
     await page.evaluate(() => window.__game.setCam(0, 0));
     c = await walk('w', 2400);
-    check('ponton → plage sans blocage', c.z < -233 && c.y >= 2.4, c);
+    check('ponton → plage sans blocage', c.z < SZ + 13 && c.y >= 2.4, c);
     for (const [dy, title] of [[4.45, 'premier étage'], [17.65, 'toit']]) {
       await stage('agency', 0, dy, -9, Math.PI);
       c = await walk('w', 900);
@@ -113,15 +114,16 @@ const puppeteer = require(path.resolve(process.cwd(), 'node_modules/puppeteer'))
     }
     await stage('shark', 0, 0.45, 5);
     c = await walk('w', 900);
-    check('passage central entre les dents de la bouche', c.z < -245 && c.y >= 2.4, c);
+    check('passage central entre les dents de la bouche', c.z < SZ + 1 && c.y >= 2.4, c);
     await stage('shark', 17, 0, 6);
     c = await walk('w', 650);
     const doorZ = await page.evaluate(() => window.__game.vaults.find((v) => v.poi.key === 'shark').door.maxZ);
     check('porte du coffre-fort atteignable, fermée et solide', Math.abs(c.z - doorZ - 0.42) < 0.1, c);
     await page.evaluate(() => {
       const g = window.__game;
-      const pane = g.scene.children.find((m) => m.name === 'shark-villa-glass' && Math.abs(m.position.z + 261.1) < 0.01 && Math.abs(m.position.x + 295.5) < 0.01);
-      const lintel = g.structs.find((c) => Math.abs(c.minY - 10.85) < 0.01 && Math.abs((c.minX + c.maxX) / 2 + 295.5) < 0.01 && Math.abs((c.minZ + c.maxZ) / 2 + 261.1) < 0.01);
+      const P = g.POIS.find((q) => q.key === 'shark'), PX = P.x - 3.5, PZ = P.z - 15.1;
+      const pane = g.scene.children.find((m) => m.name === 'shark-villa-glass' && Math.abs(m.position.z - PZ) < 0.01 && Math.abs(m.position.x - PX) < 0.01);
+      const lintel = g.structs.find((c) => Math.abs(c.minY - 10.85) < 0.01 && Math.abs((c.minX + c.maxX) / 2 - PX) < 0.01 && Math.abs((c.minZ + c.maxZ) / 2 - PZ) < 0.01);
       if (!pane || !lintel) throw new Error('Baie nord introuvable');
       g.damageStruct(lintel, 10000, g.player);
       window.advanceTime(20);
