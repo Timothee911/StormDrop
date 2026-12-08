@@ -81,6 +81,28 @@ const puppeteer = require('puppeteer');
     check('grotte : on marche à pied sec jusqu\'au fond', walk.inside.dry && walk.inside.floorOk && walk.inside.room, walk.inside);
     check('rivière : on y nage et le courant entraîne vers l\'aval', walk.swim && walk.drift > 1.5 && walk.onRiver, walk);
 
+    // 3b) falaises : la paroi de la cascade (hors de l'entrée) est infranchissable, on glisse au pied
+    const cl = await page.evaluate(() => {
+      const g = window.__game, p = g.player, F = g.relief.FALLS, H = g.terrainH;
+      let best = null;
+      // pied de la paroi, à l'écart de l'entrée de la grotte : sol bas, falaise 2 m devant (vers -z)
+      for (let dx = 7; dx <= 14 && !best; dx += 0.5) for (let dz = 8; dz >= -2; dz -= 0.25) {
+        const x = F.x + dx, z = F.z + dz;
+        if (H(x, z) < F.floor + 1.5 && H(x, z - 2) > H(x, z) + 6) { best = { x, z }; break; }
+      }
+      if (!best) return { found: false };
+      const h0 = H(best.x, best.z);
+      p.mode = 'ground'; p.pos.set(best.x, h0 + 0.05, best.z); p.vel.set(0, 0, 0); p.grounded = true;
+      g.setCam(0, 0); g.keys.KeyW = true; let maxY = p.pos.y;
+      for (let i = 0; i < 40; i++) { window.advanceTime(100); if (i % 6 === 0) g.keys.Space = !g.keys.Space; maxY = Math.max(maxY, p.pos.y); }
+      g.keys.KeyW = false; g.keys.Space = false;
+      // vasque de la grotte : eau présente au-dessus du fond
+      const C = g.relief.CAVE, pc = g.relief.caveAt(C.pool.x, C.pool.z);
+      return { found: true, climb: +(maxY - h0).toFixed(2), z: +p.pos.z.toFixed(1), pool: pc && pc.water ? +(pc.water - pc.floor).toFixed(2) : 0 };
+    });
+    check('falaise : on ne gravit pas une paroi trop raide (même en sautant)', cl.found && cl.climb < 2.6, cl);
+    check('grotte : vasque remplie d\'eau', cl.pool > 0.4, cl);
+
     // 4) circuit : piste plate, voitures sur la grille, chrono au tour
     const ck = await page.evaluate(() => {
       const g = window.__game, C = g.relief.circuit, P = g.POIS.find((q) => q.key === 'circuit');

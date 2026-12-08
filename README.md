@@ -33,6 +33,7 @@ Inspirée du Chapitre 2 Saison 2 de Fortnite : cinq POI espions (L'Agence, Le Re
 - Côte découpée (baies, estuaire, falaises, plages), îlots au large, collines et massif enneigé au nord.
 - Rivière du lac de montagne à la mer, avec courant, deux ponts et une cascade de 21 m. Derrière la cascade, une grotte cachée avec un coffre et une arme légendaire.
 - Circuit des Dunes dans le désert : piste sinueuse d'environ 530 m avec tribune, stands, voitures et chrono au tour.
+- v23 : cascade pleine et turquoise, falaises en roche grise infranchissables (on glisse), grotte réaliste (roche en relief, contraste, vasque avec gouttes et reflets).
 - v22 : carte agrandie (la neige commence à plus de 160 m de l'Agence), nouvelle eau de rivière, cascade en deux nappes, grotte en roche naturelle (boyau sinueux, salle à concrétions).
 - Test : `.github/scripts/qa-map-relief.cjs`.
 

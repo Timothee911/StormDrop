@@ -356,6 +356,9 @@ function groundDirtW(x, z, sl) {
 const TERRAIN_SIZE = WORLD_R * 2 + 120;
 // façade rocheuse de l'entrée de la grotte de la cascade (x, z du plan de façade, demi-largeur, hauteur du sommet)
 const CAVE_MOUTH = { x: FALLS.x - 1.2, z: FALLS.z + 0.3, hw: 5.5, top: CAVE.floor + 9.5 };
+// pente maximale praticable du terrain (dénivelé / distance, ~50°) : au-delà, roche grise et on glisse
+const SLOPE_MAX = 1.2;
+const CLIFF_SKIP_GROTTO = 62;
 let terrainMeshRef = null; // exposé à la QA : le maillage rendu doit épouser terrainH
 let grassT = null; // relief, couleurs et densité d'herbe par sommet (voir grass.js)
 const grassU = { uGrassCam: { value: new THREE.Vector3() }, uGrassR: { value: 1 } };
@@ -418,6 +421,16 @@ let waterMatRef = null; // exposé au cycle jour/nuit : l'eau reflète le ciel e
     }
     cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
   }
+  // FALAISES : là où une face voisine du maillage dépasse la pente maximale praticable (SLOPE_MAX),
+  // pas d'herbe ni de terre (le shader y pose la roche grise ; la physique y fait glisser)
+  { const N = SEG + 1, S3 = TERRAIN_SIZE / SEG, Y = (k) => pos.getY(k);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const k = i + j * N, h = Y(k); let g = 0;
+      if (i > 0) g = Math.max(g, Math.abs(Y(k - 1) - h)); if (i < N - 1) g = Math.max(g, Math.abs(Y(k + 1) - h));
+      if (j > 0) g = Math.max(g, Math.abs(Y(k - N) - h)); if (j < N - 1) g = Math.max(g, Math.abs(Y(k + N) - h));
+      const cl = clamp((g / S3 - SLOPE_MAX * 0.8) / (SLOPE_MAX * 0.3), 0, 1);
+      if (cl > 0) { soilG[k] *= 1 - cl; soilD[k] *= 1 - cl; gDens[k] *= 1 - cl; }
+    } }
   geo.setAttribute('aSoilG', new THREE.BufferAttribute(soilG, 1));
   geo.setAttribute('aSoilD', new THREE.BufferAttribute(soilD, 1));
   geo.setAttribute('aSnow', new THREE.BufferAttribute(snowW, 1));
@@ -437,10 +450,12 @@ let waterMatRef = null; // exposé au cycle jour/nuit : l'eau reflète le ciel e
     // volume d'air du boyau d'entrée, pour voir et entrer dans la galerie de roche organique
     sh.uniforms.uCaveA = { value: new THREE.Vector4(CAVE_MOUTH.x, CAVE.floor, CAVE_MOUTH.z, CAVE_MOUTH.hw) };
     sh.uniforms.uCaveB = { value: new THREE.Vector4(CAVE_MOUTH.top, 0, 0, 0) };
+    sh.uniforms.uCliffN = { value: 1 / Math.hypot(1, SLOPE_MAX) }; // normale verticale à la pente maximale
+    sh.uniforms.uCliffSkip = { value: new THREE.Vector3(GROTTO.cavernX, GROTTO.cavernZ, CLIFF_SKIP_GROTTO) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; attribute float aSoilG; attribute float aSoilD; attribute float aSnow; attribute float aGrass; varying float vGrass; varying float vSoilG; varying float vSoilD; varying float vSnow;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vSoilG = aSoilG; vSoilD = aSoilD; vSnow = aSnow; vGrass = aGrass;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vWP; uniform float uT; uniform float uNight; varying float vSoilG; varying float vSoilD; varying float vSnow; uniform vec3 uDirtA; uniform vec3 uDirtB; uniform float uWind; uniform vec3 uGrassCam; uniform float uGrassR; varying float vGrass; float noLine = 0.0;
-      uniform vec4 uCaveA; uniform vec4 uCaveB;
+      uniform vec4 uCaveA; uniform vec4 uCaveB; uniform float uCliffN; uniform vec3 uCliffSkip;
       ${GRASS_GLSL}
       float th(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float tn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -489,12 +504,28 @@ let waterMatRef = null; // exposé au cycle jour/nuit : l'eau reflète le ciel e
         }
         vec3 fn = normalize(cross(dFdx(vWP), dFdy(vWP)));
         diffuseColor.rgb *= mix(0.84, 1.0, smoothstep(0.62, 0.92, abs(fn.y)));
+        // FALAISES : au-delà de la pente praticable, roche grise nue (strates, fissures, lichen clair)
+        float cjit = (tn(vWP.xz * 0.6 + vWP.y * 0.3) - 0.5) * 0.12;
+        float cliff = smoothstep(uCliffN + 0.07 + cjit, uCliffN - 0.02 + cjit, abs(fn.y)) * smoothstep(1.4, 2.4, vWP.y) * step(uCliffSkip.z, distance(vWP.xz, uCliffSkip.xy));
+        if (cliff > 0.001) {
+          vec2 q = vec2(vWP.x * 0.7 + vWP.z * 0.7, vWP.y);
+          float st = sin(vWP.y * 1.7 + tn(vWP.xz * 0.35) * 4.0) * 0.5 + 0.5;
+          float rn = tn(q * vec2(0.45, 0.9)) * 0.55 + tn(q * vec2(1.6, 2.8) + 7.0) * 0.3 + tn(q * 6.0 + 3.0) * 0.15;
+          vec3 rc = mix(vec3(0.36, 0.37, 0.39), vec3(0.64, 0.64, 0.65), clamp(rn * 0.8 + st * 0.35 - 0.1, 0.0, 1.0));
+          float crack = smoothstep(0.022, 0.0, abs(tn(vec2(q.x * 1.3, q.y * 0.32) + 40.0) - 0.5)) * 0.7
+                      + smoothstep(0.018, 0.0, abs(tn(vec2(q.x * 3.1, q.y * 0.8) + 9.0) - 0.5)) * 0.4;
+          rc *= 1.0 - crack * 0.3;
+          rc *= 0.9 + 0.1 * smoothstep(0.3, 0.7, tn(vec2(q.x * 2.2, q.y * 0.15) + 60.0)); // coulures verticales
+          rc = mix(rc, vec3(0.72, 0.74, 0.66), smoothstep(0.78, 0.9, tn(q * 1.3 + 90.0)) * 0.35); // lichen
+          diffuseColor.rgb = mix(diffuseColor.rgb, rc, cliff);
+          noLine *= 1.0 - cliff;
+        }
         // NEIGE : manteau poudreux posé par-dessus le sol, bord déchiqueté où l'herbe
         // et la roche percent, congères douces, rides sculptées par le vent, ombres
         // bleutées dans les pentes, plaques de glace bleue et paillettes qui scintillent
         if (vSnow > 0.01) {
           float se = vSnow + (tn(vWP.xz * 0.35 + 61.0) - 0.5) * 0.55 + (tn(vWP.xz * 1.9 + 8.0) - 0.5) * 0.2;
-          float sm = smoothstep(0.34, 0.5, se);
+          float sm = smoothstep(0.34, 0.5, se) * (1.0 - cliff * 0.85);
           float drift = tn(vWP.xz * 0.05 + 70.0) * 0.6 + tn(vWP.xz * 0.16 + 3.0) * 0.4;
           float wind = tn(vec2(vWP.x * 0.95 + vWP.z * 0.3, vWP.z * 0.14 - vWP.x * 0.05));
           vec3 scol = mix(vec3(0.60, 0.68, 0.84), vec3(0.95, 0.97, 1.0), smoothstep(0.2, 0.8, drift));
@@ -862,11 +893,11 @@ const riverFX = { mist: 0, solids: [] };
 
   // ---- CASCADE : deux nappes d'eau en chute parabolique (vitesse au rebord v0, gravité),
   // stries qui accélèrent en tombant, bords déchirés, eau vitreuse au rebord et blanche en bas
-  const W = R.w[R.fall] * 1.05, drop = F.top - F.low, T = Math.sqrt(2 * drop / 9.81), V0 = 2.6;
+  const W = R.w[R.fall] * 1.12, drop = F.top - F.low, T = Math.sqrt(2 * drop / 9.81), V0 = 2.6;
   const sheet = (outK, widK, seed, lift) => {
     const NW = 18, NH = 44, fp = [], fu = [], fi = [];
     for (let j = 0; j <= NH; j++) {
-      const f = j / NH, out = 0.15 + V0 * T * Math.sqrt(f) * outK, y = F.top + lift - drop * f;
+      const f = j / NH, out = -0.45 + V0 * T * Math.sqrt(f) * outK, y = F.top + lift - drop * f;
       for (let i = 0; i <= NW; i++) {
         const u = i / NW - 0.5, sp = widK * (1 + f * 0.22), bow = Math.cos(u * Math.PI) * 0.35 * (1 - f); // nappe bombée au rebord
         fp.push(F.x + F.dx * (out + bow) - F.dz * u * 2 * W * sp, y, F.z + F.dz * (out + bow) + F.dx * u * 2 * W * sp);
@@ -882,21 +913,25 @@ const riverFX = { mist: 0, solids: [] };
         float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
         void main() {
+          // nappe PLEINE : eau turquoise profonde et lisse au rebord, qui s'éclaircit puis se strie
+          // d'écume blanche en accélérant ; bords à peine effrangés, aucun trou
           float f = vU.y, x = vU.x * 22.0 + uSeed * 13.0;
           float ph = sqrt(f) * 9.0 - uT * 3.2;                       // phase : la chute accélère
           float streak = n(vec2(x, ph * 0.9)) * 0.6 + n(vec2(x * 2.6, ph * 1.7 + 4.0)) * 0.4;
-          float clump = n(vec2(vU.x * 7.0 + uSeed * 5.0, ph * 2.4));
-          float rag = 0.06 + 0.1 * n(vec2(f * 14.0 - uT * 2.0, uSeed * 9.0)) + f * 0.06;
+          float fine = n(vec2(x * 6.5, ph * 3.6 + 2.0));
+          float rag = 0.025 + 0.05 * n(vec2(f * 14.0 - uT * 2.0, uSeed * 9.0)) + f * 0.035;
           float side = smoothstep(0.0, rag, vU.x) * smoothstep(1.0, 1.0 - rag, vU.x);
-          float aer = smoothstep(0.04, 0.5, f);                       // l'eau s'aère en tombant
-          float a = mix(0.62, 0.5 + streak * 0.45, aer) * side;
-          a *= mix(1.0, smoothstep(0.12, 0.55, clump + 0.25), aer);   // trouées dans la nappe
-          a *= smoothstep(0.0, 0.03, f) * (1.0 - smoothstep(0.9, 1.0, f) * 0.5);
-          vec3 glass = vec3(0.30, 0.58, 0.62), white = vec3(0.96, 0.99, 1.0);
-          vec3 c = mix(glass, white, clamp(aer * 0.75 + streak * 0.35, 0.0, 1.0));
-          c += smoothstep(0.75, 0.95, streak) * 0.12;
+          float aer = smoothstep(0.02, 0.8, f);                       // l'eau s'aère en tombant
+          vec3 deep = vec3(0.04, 0.30, 0.40), aqua = vec3(0.16, 0.58, 0.64), white = vec3(0.92, 0.97, 1.0);
+          vec3 c = mix(deep, aqua, clamp(smoothstep(0.0, 0.4, f) * 0.75 + streak * 0.35, 0.0, 1.0));
+          c *= 0.86 + 0.28 * smoothstep(0.35, 0.75, streak);          // filets sombres et clairs
+          float foamy = smoothstep(0.5, 0.82, streak * 0.65 + fine * 0.35 + aer * 0.42 - 0.12);
+          c = mix(c, white, clamp(foamy * 0.9 + aer * aer * 0.45, 0.0, 1.0));
+          c += vec3(0.35, 0.5, 0.5) * smoothstep(0.07, 0.0, f) * (0.5 + 0.5 * n(vec2(x * 0.7, uT * 1.5))); // reflet vitreux du rebord
+          c *= 0.8 + 0.2 * sin(vU.x * 3.14159);                       // nappe bombée : bords plus sombres
           c *= 1.0 - uNight * 0.6;
-          gl_FragColor = vec4(c, clamp(a, 0.0, 0.95));
+          float a = side * (0.94 + 0.06 * streak) * smoothstep(0.0, 0.012, f) * (1.0 - smoothstep(0.93, 1.0, f) * 0.6);
+          gl_FragColor = vec4(c, clamp(a, 0.0, 0.98));
         }`,
     });
     const mesh = new THREE.Mesh(fg, fm); mesh.frustumCulled = false; scene.add(mesh); return mesh;
@@ -2919,6 +2954,28 @@ function applyGravity(ch, dt) {
   if (err < -0.2) ch.vel.y -= GRAV * 0.6 * dt;     // sorti de l'eau par un bond : retombe
   if (ch.vel.y > 4.6) ch.vel.y = 4.6;              // remontée de plongée : vitesse de nage
 }
+// FALAISES : pente du terrain au-delà de SLOPE_MAX = infranchissable. Au ras du sol, la part du
+// déplacement qui monte la pente est annulée, et on glisse vers le bas (on ne grimpe pas en sautant).
+function steepTerrain(ch, ox, oz, dt) {
+  ch.sliding = false;
+  if (ch.inWater || ch.vehicle) return;
+  const x = ch.pos.x, z = ch.pos.z, h = terrainH(x, z);
+  // jusqu'à 2,2 m au-dessus de la paroi : un saut ne permet pas de « monter » une falaise par petits bonds
+  if (ch.pos.y > h + 2.2 || underGrotto(x, z, ch.pos.y)) return;
+  // exceptions : fosse du sous-sol de l'Agence (sous les dalles) et montagne de La Grotte (relief de jeu à part)
+  if (x > AGENCY_BASE.x0 - 3 && x < AGENCY_BASE.x1 + 3 && z > AGENCY_BASE.z0 - 3 && z < AGENCY_BASE.z1 + 3) return;
+  if (Math.hypot(x - GROTTO.cavernX, z - GROTTO.cavernZ) < CLIFF_SKIP_GROTTO) return;
+  const e = 0.6, gx = (terrainH(x + e, z) - terrainH(x - e, z)) / (2 * e), gz = (terrainH(x, z + e) - terrainH(x, z - e)) / (2 * e), g = Math.hypot(gx, gz);
+  if (g < SLOPE_MAX) return;
+  // une construction ou un objet sous les pieds porte le joueur : pas de glissade
+  for (const c of tmpCols) if (c.alive && !c.passable && x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ && c.maxY > h - 0.2 && c.maxY <= ch.pos.y + 0.3) return;
+  const nx = gx / g, nz = gz / g, up = (x - ox) * nx + (z - oz) * nz;
+  if (up > 0) { ch.pos.x -= nx * up; ch.pos.z -= nz * up; }
+  const k = Math.min(1, (g - SLOPE_MAX) / 0.4 + 0.35);
+  if (ch.pos.y > h + 0.45) return; // en l'air : seulement bloqué, la glissade reprend au contact
+  ch.vel.x -= nx * 14 * k * dt; ch.vel.z -= nz * 14 * k * dt;
+  ch.sliding = true;
+}
 function physics(ch, dt) {
   const oldY = ch.pos.y;
   // un nageur se hisse sur un rebord qui affleure (berge, quai, marche immergée)
@@ -2929,7 +2986,7 @@ function physics(ch, dt) {
   // ne doit pas traverser un mur fin entre deux frames — le déplacement
   // horizontal est découpé en sous-pas ~12 cm (8 max, soit ~15 cm à vitesse
   // extrême : toujours < l'épaisseur d'un mur de 22 cm), résolus un par un.
-  const disp = Math.hypot(ch.vel.x, ch.vel.z) * dt;
+  const disp = Math.hypot(ch.vel.x, ch.vel.z) * dt, ox = ch.pos.x, oz = ch.pos.z;
   const nSub = Math.max(1, Math.min(8, Math.ceil(disp / 0.12)));
   for (let sub = 0; sub < nSub; sub++) {
     ch.pos.x += ch.vel.x * dt / nSub;
@@ -2942,6 +2999,7 @@ function physics(ch, dt) {
       ch.blocked = true; ch.pos.x += _push.x; ch.pos.z += _push.z;
     }
   }
+  steepTerrain(ch, ox, oz, dt);
   const rr = Math.hypot(ch.pos.x, ch.pos.z);
   if (rr > WORLD_R) { ch.pos.x *= WORLD_R / rr; ch.pos.z *= WORLD_R / rr; }
   ch.pos.y += ch.vel.y * dt;
@@ -8463,11 +8521,68 @@ const fallsCave = { colliders: 0, loot: null, stalag: 0 };
       o[0] = lin(r); o[1] = lin(g); o[2] = lin(b);
     },
   });
-  const rocks = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })); rocks.castShadow = true; rocks.receiveShadow = true; scene.add(rocks);
+  { const P = geo.attributes.position, pr = new Float32Array(P.count); for (let i = 0; i < P.count; i++) pr[i] = look(cPr, P.getX(i), P.getZ(i)); geo.setAttribute('aProg', new THREE.BufferAttribute(pr, 1)); }
+  const PL = CAVE.pool, poolY = caveAt(PL.x, PL.z).water;
+  const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
+  // ROCHE RÉALISTE (shader) : grain minéral en relief (bruit 3D sur la normale), veines sombres,
+  // roche mouillée sombre et brillante au sol, près de la vasque et à l'entrée ; peu de lumière
+  // ambiante au fond (contraste fort, la lueur des cristaux et de la vasque domine) ; reflets
+  // ondoyants de l'eau projetés sur les parois autour de la vasque
+  rockMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uT = waterT; sh.uniforms.uOrg = { value: new THREE.Vector3(FALLS.x, CAVE.floor, FALLS.z) }; sh.uniforms.uPool = { value: new THREE.Vector4(PL.x, PL.z, PL.rx, PL.rz) }; sh.uniforms.uPoolY = { value: poolY };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aProg; uniform vec3 uOrg; varying float vProg; varying vec3 vWPc; varying vec3 vLP; varying float vUp;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPc = (modelMatrix * vec4(transformed, 1.0)).xyz; vLP = vWPc - uOrg; vProg = aProg; vUp = normal.y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying float vProg; varying vec3 vWPc; varying vec3 vLP; varying float vUp; uniform float uT; uniform vec4 uPool; uniform float uPoolY;
+      float h3(vec3 p) { vec3 p3 = fract(p * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
+      float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      float caveWet() {
+        float pd = length((vWPc.xz - uPool.xy) / uPool.zw);
+        return max(max(smoothstep(0.6, 0.9, vUp) * 0.75, smoothstep(1.7, 1.0, pd) * smoothstep(uPoolY + 1.2, uPoolY, vWPc.y)), smoothstep(0.22, 0.0, vProg));
+      }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float g1 = n3(vLP * 3.1), g2 = n3(vLP * 9.5 + 7.0), g3 = n3(vLP * 0.8 + 3.0);
+        float grain = g1 * 0.55 + g2 * 0.3 + g3 * 0.15;
+        #ifdef CONC
+        diffuseColor.rgb *= 0.86 + 0.3 * grain;                                     // calcite : grain fin, peu contrasté
+        #else
+        diffuseColor.rgb *= 0.62 + 0.7 * grain;
+        #endif
+        float vein = smoothstep(0.035, 0.0, abs(n3(vLP * vec3(1.3, 0.45, 1.3) + 11.0) - 0.5));
+        diffuseColor.rgb *= 1.0 - vein * 0.5;
+        float wetK = caveWet();
+        diffuseColor.rgb *= 1.0 - wetK * 0.35;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { float e = 0.05; vec3 p = vLP * 2.3; float b0 = n3(p);
+          vec3 gA = vec3(n3(p + vec3(e, 0.0, 0.0)) - b0, n3(p + vec3(0.0, e, 0.0)) - b0, n3(p + vec3(0.0, 0.0, e)) - b0) / e;
+          vec3 q = vLP * 7.5; float c0 = n3(q);
+          vec3 gB = vec3(n3(q + vec3(e, 0.0, 0.0)) - c0, n3(q + vec3(0.0, e, 0.0)) - c0, n3(q + vec3(0.0, 0.0, e)) - c0) / e;
+          #ifdef CONC
+          vec3 gv = mat3(viewMatrix) * (gA * 0.12 + gB * 0.05);
+          #else
+          vec3 gv = mat3(viewMatrix) * (gA * 0.3 + gB * 0.11);
+          #endif
+          normal = normalize(normal - (gv - dot(gv, normal) * normal)); }
+        roughnessFactor = mix(roughnessFactor, 0.22, caveWet());`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        #ifndef CONC
+        { float pd = length((vWPc.xz - uPool.xy) / uPool.zw);
+          float cz = smoothstep(1.7, 0.95, pd) * smoothstep(uPoolY + 3.5, uPoolY + 0.5, vWPc.y) * step(uPoolY + 0.15, vWPc.y) * (1.0 - smoothstep(0.5, 0.8, vUp));
+          vec2 c = vWPc.xz * 1.6 + vec2(vWPc.y * 0.7);
+          float ca = pow(0.5 + 0.5 * sin(c.x * 2.1 + uT * 1.3 + sin(c.y * 1.7 - uT) * 1.6), 6.0) + pow(0.5 + 0.5 * sin(c.y * 2.3 - uT * 1.1 + sin(c.x * 1.5 + uT * 0.8) * 1.6), 6.0);
+          totalEmissiveRadiance += vec3(0.25, 0.8, 0.9) * ca * cz * 0.12; }
+        #endif`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { float ao = mix(0.6, 0.2, smoothstep(0.05, 0.55, vProg)) * (0.55 + 0.45 * n3(vLP * 0.8 + 3.0));
+          reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * 1.4; }`);
+  };
+  const rocks = new THREE.Mesh(geo, rockMat); rocks.castShadow = true; rocks.receiveShadow = true; scene.add(rocks);
   fallsCave.mesh = rocks;
   // ---- concrétions : stalactites (voûte), stalagmites (sol), colonnes ; calcite beige
   const sg = [], tint = (geo, c) => { const a = []; for (let i = 0; i < geo.attributes.position.count; i++) { const k = 0.9 + 0.2 * R(); a.push(lin(c[0] * k), lin(c[1] * k), lin(c[2] * k)); } geo.setAttribute('color', new THREE.Float32BufferAttribute(a, 3)); geo.deleteAttribute('uv'); return geo.index ? geo.toNonIndexed() : geo; };
-  const reserved = [[Rm.x, Rm.z - Rm.rz * 0.62, 2.6], [Rm.x - 3.4, Rm.z - Rm.rz * 0.5, 2.2], [Rm.x + Rm.rx * 0.55, Rm.z + 0.6, 2.2], [Rm.x - Rm.rx * 0.55, Rm.z + 1.2, 2.4]];
+  const reserved = [[Rm.x, Rm.z - Rm.rz * 0.62, 2.6], [Rm.x - 3.4, Rm.z - Rm.rz * 0.5, 2.2], [Rm.x + Rm.rx * 0.55, Rm.z + 0.6, 2.2], [CAVE.pool.x, CAVE.pool.z, 3.4]];
   const free = (x, z) => !reserved.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
   for (let k = 0, tries = 0; k < 70 && tries < 900; tries++) { // stalactites
     const x = rr(CAVE.bx0, CAVE.bx1), z = rr(CAVE.bz0, FALLS.z - 1), c = caveAt(x, z);
@@ -8498,7 +8613,9 @@ const fallsCave = { colliders: 0, loot: null, stalag: 0 };
     g.translate(ax, c.floor - 0.1 + H / 2, az); sg.push(tint(g, [0.76, 0.7, 0.6]));
     propBox(ax, c.floor, az, 0.6, 0.6, H);
   }
-  const sm = new THREE.Mesh(mergeGeometries(sg), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.02 }));
+  const smG = mergeGeometries(sg); smG.setAttribute('aProg', new THREE.BufferAttribute(new Float32Array(smG.attributes.position.count).fill(1), 1));
+  const concMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.02 }); concMat.onBeforeCompile = rockMat.onBeforeCompile; concMat.defines = { CONC: '' }; // même grain minéral que la roche
+  const sm = new THREE.Mesh(smG, concMat);
   sg.forEach((g) => g.dispose()); sm.castShadow = true; sm.receiveShadow = true; scene.add(sm);
   // ---- cristaux luminescents en grappes au pied des parois de la salle
   const cg = [], spots = [];
@@ -8518,12 +8635,70 @@ const fallsCave = { colliders: 0, loot: null, stalag: 0 };
   const glowTex = canvasTex((g, sz) => { const k = g.createRadialGradient(sz / 2, sz / 2, 0, sz / 2, sz / 2, sz / 2); k.addColorStop(0, 'rgba(120,255,240,0.5)'); k.addColorStop(1, 'rgba(120,255,240,0)'); g.fillStyle = k; g.fillRect(0, 0, sz, sz); }, 64);
   const glowM = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   for (const [x, y, z] of spots) { const m = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6), glowM); m.rotation.x = -Math.PI / 2; m.position.set(x, y + 0.04, z); scene.add(m); }
-  // ---- vasque d'eau turquoise dans un creux de la salle (eau immobile, lueur des cristaux)
-  { const [px, pz] = [reserved[3][0], reserved[3][1]], y = caveAt(px, pz).floor + 0.03;
-    const w = new THREE.Mesh(new THREE.CircleGeometry(1.7, 28), new THREE.MeshStandardMaterial({ color: 0x1d8f9a, emissive: 0x0d5a66, emissiveIntensity: 0.7, roughness: 0.05, transparent: true, opacity: 0.82 }));
-    w.rotation.x = -Math.PI / 2; w.position.set(px, y, pz); w.scale.set(1.3, 1, 1); scene.add(w); }
+  // ---- EAU DE LA VASQUE (et flaques du boyau) : couleur selon la profondeur réelle du creux,
+  // eau limpide sur les bords, bleu-vert profond au centre, ondes des gouttes qui tombent de la
+  // voûte, reflets de la voûte sombre et de la lueur des cristaux (Fresnel), scintillement
+  const drips = [];
+  const waterMat = new THREE.ShaderMaterial({
+    uniforms: { uT: waterT, uDrips: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] } },
+    transparent: true, depthWrite: false, fog: false,
+    vertexShader: `attribute float aDepth; varying float vD; varying vec3 vW;
+      void main() { vD = aDepth; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uT; uniform vec4 uDrips[3]; varying float vD; varying vec3 vW;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+      void main() {
+        if (vD < 0.005) discard;
+        vec2 g = vec2(0.0);
+        for (int i = 0; i < 3; i++) {                      // ondes circulaires des gouttes (période, phase)
+          vec4 d = uDrips[i]; float age = mod(uT + d.w, d.z); vec2 r = vW.xz - d.xy; float dist = length(r) + 1e-4;
+          float wave = sin(dist * 14.0 - age * 9.0) * exp(-age * 1.6) * exp(-abs(dist - age * 0.65) * 5.0);
+          g += r / dist * wave * 0.5;
+        }
+        g += (vec2(n(vW.xz * 3.0 + uT * 0.2), n(vW.zx * 3.0 - uT * 0.17)) - 0.5) * 0.06;
+        vec3 N = normalize(vec3(-g.x, 1.0, -g.y)), V = normalize(cameraPosition - vW);
+        float fr = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+        float dk = smoothstep(0.0, 0.7, vD);
+        vec3 shallow = vec3(0.32, 0.72, 0.68), deep = vec3(0.02, 0.22, 0.3);
+        vec3 body = mix(shallow, deep, dk) * (0.55 + 0.45 * (1.0 - dk));
+        body += vec3(0.1, 0.5, 0.55) * 0.35;               // lueur des cristaux diffusée dans l'eau
+        vec3 refl = mix(vec3(0.05, 0.07, 0.08), vec3(0.35, 0.9, 0.95), smoothstep(0.55, 0.95, n(N.xz * 6.0 + vW.xz * 0.4)) * 0.6);
+        vec3 c = mix(body, refl, clamp(fr * 1.3, 0.0, 0.85));
+        vec3 H = normalize(V + normalize(vec3(0.2, 1.0, 0.1)));
+        c += vec3(0.75, 1.0, 1.0) * pow(max(dot(N, H), 0.0), 160.0) * 0.9;
+        float a = mix(0.45, 0.94, dk) * smoothstep(0.0, 0.05, vD);
+        gl_FragColor = vec4(c, a);
+      }`,
+  });
+  const waterSheet = (cx, cz, sx, sz, y, seg) => {
+    const g = new THREE.PlaneGeometry(sx, sz, seg, seg); g.rotateX(-Math.PI / 2);
+    const P = g.attributes.position, dep = new Float32Array(P.count);
+    for (let i = 0; i < P.count; i++) { const x = cx + P.getX(i), z = cz + P.getZ(i), c = caveAt(x, z); dep[i] = c ? Math.max(0, y - c.floor) : 0; }
+    g.setAttribute('aDepth', new THREE.BufferAttribute(dep, 1));
+    const m = new THREE.Mesh(g, waterMat); m.position.set(cx, y, cz); m.renderOrder = 2; scene.add(m); return m;
+  };
+  waterSheet(PL.x, PL.z, PL.rx * 2.6, PL.rz * 2.6, poolY, 40);
+  // gouttes : trois points de la voûte au-dessus de la vasque, synchronisés avec les ondes
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.1 + 0.4, x = PL.x + Math.cos(a) * PL.rx * 0.45, z = PL.z + Math.sin(a) * PL.rz * 0.45, top = caveAt(x, z).ceil - 0.15;
+    const per = 2.3 + i * 0.7, ph = i * 0.9, fall = Math.sqrt(2 * (top - poolY) / 9.81);
+    waterMat.uniforms.uDrips.value[i].set(x, z, per, ph);
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), new THREE.MeshBasicMaterial({ color: 0xbff6ff, transparent: true, opacity: 0.85 }));
+    m.scale.y = 1.8; scene.add(m); drips.push({ m, x, z, top, per, ph, fall });
+  }
+  // flaques dans les creux du boyau (l'eau affleure là où le sol est le plus bas)
+  for (const k of [1.5, 2.6, 3.6]) {
+    const i = Math.floor(k), t = k - i, A = CAVE.path[i], B = CAVE.path[i + 1], x = A.x + (B.x - A.x) * t, z = A.z + (B.z - A.z) * t;
+    let lo = 1e9; for (let u = -0.8; u <= 0.8; u += 0.2) for (let v = -0.8; v <= 0.8; v += 0.2) { const c = caveAt(x + u, z + v); if (c && c.sd < -0.4) lo = Math.min(lo, c.floor); }
+    if (lo < 1e8) waterSheet(x, z, 2.2, 2.2, lo + 0.07, 16);
+  }
+  fallsCave.update = () => {
+    const t = waterT.value;
+    for (const d of drips) { const age = ((t + d.ph) % d.per + d.per) % d.per, tf = d.per - age; // la goutte touche l'eau quand l'onde (âge 0) repart
+      const k = tf < d.fall ? 1 - tf / d.fall : -1; d.m.visible = k >= 0; if (k >= 0) d.m.position.set(d.x, d.top - (d.top - poolY) * k * k, d.z); }
+  };
   // ---- lumière : lueur froide des cristaux dans la salle, jour tamisé à l'entrée
-  { const L = new THREE.PointLight(0x8fe8ff, 7, 17); L.position.set(Rm.x, Y0 + 3.6, Rm.z); scene.add(L);
+  { const L = new THREE.PointLight(0x8fe8ff, 8.5, 17); L.position.set(Rm.x, Y0 + 3.6, Rm.z); scene.add(L);
     const E = new THREE.PointLight(0xdff2ff, 3, 10); E.position.set(CAVE.path[1].x, Y0 + 2.2, CAVE.path[1].z); scene.add(E); }
   // ---- trésor au fond de la salle : coffre, caisse de munitions, arme légendaire sur une dalle
   const [chx, chz] = reserved[0], c = spawnChest(chx, caveAt(chx, chz).floor, chz); c.fallsCave = true;
@@ -10753,6 +10928,7 @@ function updateWorld(dt) {
       if (MR() < 0.5) burst(_v1.set(f.x + rand(-2.5, 2.5), f.y + 0.2, f.z + rand(-1, 1)), 0xf4fbff, 4, 3.5, 0.14, 1, 0.6);
     }
   }
+  if (fallsCave.update && Math.hypot(camera.position.x - FALLS.x, camera.position.z - FALLS.z) < 60) fallsCave.update();
   // torchère de La Plateforme : flamme et lumière vivantes
   if (rigFlare) {
     rigFlare.light.intensity = 2.3 + Math.sin(gameT * 17) * 0.5 + Math.sin(gameT * 7.3) * 0.4;
