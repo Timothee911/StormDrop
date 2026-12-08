@@ -417,6 +417,8 @@ function crSample(P, out, step) { // Catmull-Rom échantillonné tous les `step`
   CAVE.path = [[-1.2, -1.0, 2.2, 3.3], [-2.4, 2.2, 2.0, 3.1], [-3.6, 5.6, 1.6, 2.7], [-2.6, 9.0, 1.5, 2.6], [0.0, 12.0, 1.8, 2.9], [2.4, 14.6, 2.3, 3.4]]
     .map(([u, d, w, h]) => ({ x: fx + u, z: fz - d, w, h }));
   CAVE.room = { x: fx + 3.8, z: fz - 20.5, rx: 7.4, rz: 6.2, h: 6.4 };
+  // vasque d'eau dans un creux de la salle (ellipse, fond en cuvette)
+  CAVE.pool = { x: CAVE.room.x - CAVE.room.rx * 0.55, z: CAVE.room.z + 1.2, rx: 2.9, rz: 2.2, depth: 0.75 };
   CAVE.bx0 = fx - 9; CAVE.bx1 = fx + 13.5; CAVE.bz0 = CAVE.room.z - CAVE.room.rz - 3.5; CAVE.bz1 = fz + 4;
   CAVE.ready = true;
 }
@@ -437,10 +439,13 @@ export function caveAt(x, z) {
   const sdR = (q - 1 - 0.16 * (vnoise(x * 0.32 - 9, z * 0.32 + 4) - 0.5)) * Math.min(R.rx, R.rz);
   const sd = smin(sdT, sdR, 2.4), room = sdR < sdT;
   const prog = room ? 1 : pg * 0.85;
-  const floor = C.floor + 1.1 * smooth(0.1, 1, prog) + 0.22 * (vnoise(x * 0.55 + 3, z * 0.55 + 8) - 0.5) * smooth(0.05, 0.3, prog);
+  let floor = C.floor + 1.1 * smooth(0.1, 1, prog) + 0.22 * (vnoise(x * 0.55 + 3, z * 0.55 + 8) - 0.5) * smooth(0.05, 0.3, prog);
+  let water = null; const floor0 = floor;
+  if (C.pool) { const P = C.pool, dp = Math.hypot((x - P.x) / P.rx, (z - P.z) / P.rz) + 0.12 * (vnoise(x * 1.1 + 5, z * 1.1) - 0.5);
+    if (dp < 1.15) { const base = C.floor + 1.1; water = base - 0.1; floor -= P.depth * smooth(1.1, 0.35, dp); } }
   const wl = room ? Math.min(R.rx, R.rz) : W, hl = room ? R.h : Hh, t = Math.min(1, Math.max(0, -sd / wl));
-  const ceil = floor + 0.9 + (hl - 0.9) * Math.sqrt(1 - (1 - t) * (1 - t)) + 0.45 * (vnoise(x * 0.8 - 5, z * 0.8 + 2) - 0.5);
-  return { sd, floor, ceil, prog };
+  const ceil = floor0 + 0.9 + (hl - 0.9) * Math.sqrt(1 - (1 - t) * (1 - t)) + 0.45 * (vnoise(x * 0.8 - 5, z * 0.8 + 2) - 0.5);
+  return { sd, floor, ceil, prog, water: water !== null && floor < water ? water : null };
 }
 // maillage du terrain : le plateau recouvre toute la galerie (la voûte est faite de roche organique) ;
 // l'embouchure, derrière la cascade, est percée dans le shader du terrain
