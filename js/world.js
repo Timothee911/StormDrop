@@ -141,7 +141,7 @@ export const POIS = [
   { name: 'Mont Grêle', x: 160, z: 247, r: 28, style: 'chalet' },
   { name: 'Chalets Givrés', x: 41, z: 256, r: 28, style: 'chalet' },
   // lieux-dits sans village : circuit automobile du désert, cascade du massif
-  { name: 'Circuit des Dunes', key: 'circuit', landmark: true, fixed: true, x: 150, z: -125, r: 86, style: 'circuit' },
+  { name: 'Circuit des Dunes', key: 'circuit', landmark: true, fixed: true, x: 150, z: -125, r: 108, style: 'circuit' },
   { name: 'Chutes Cachées', key: 'falls', landmark: true, noFlat: true, x: -75, z: -160, r: 18, style: 'falls' },
 ];
 // carte agrandie : tous les lieux s'écartent du centre (sauf l'Agence et La Grotte, fixes)

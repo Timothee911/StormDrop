@@ -354,6 +354,8 @@ function groundDirtW(x, z, sl) {
   return d;
 }
 const TERRAIN_SIZE = WORLD_R * 2 + 120;
+// façade rocheuse de l'entrée de la grotte de la cascade (x, z du plan de façade, demi-largeur, hauteur du sommet)
+const CAVE_MOUTH = { x: FALLS.x - 1.2, z: FALLS.z + 0.3, hw: 5.5, top: CAVE.floor + 9.5 };
 let terrainMeshRef = null; // exposé à la QA : le maillage rendu doit épouser terrainH
 let grassT = null; // relief, couleurs et densité d'herbe par sommet (voir grass.js)
 const grassU = { uGrassCam: { value: new THREE.Vector3() }, uGrassR: { value: 1 } };
@@ -433,8 +435,8 @@ let waterMatRef = null; // exposé au cycle jour/nuit : l'eau reflète le ciel e
     sh.uniforms.uDirtB = { value: new THREE.Color(0x5f4d3a) };
     // embouchure de la grotte de la cascade : la falaise est « percée » (fragments écartés) dans le
     // volume d'air du boyau d'entrée, pour voir et entrer dans la galerie de roche organique
-    sh.uniforms.uCaveA = { value: new THREE.Vector4(FALLS.x - 1.0, CAVE.floor, FALLS.z + 2.0, 2.2) };
-    sh.uniforms.uCaveB = { value: new THREE.Vector4(FALLS.x - 2.8, CAVE.floor + 0.4, FALLS.z - 3.6, 2.0) };
+    sh.uniforms.uCaveA = { value: new THREE.Vector4(CAVE_MOUTH.x, CAVE.floor, CAVE_MOUTH.z, CAVE_MOUTH.hw) };
+    sh.uniforms.uCaveB = { value: new THREE.Vector4(CAVE_MOUTH.top, 0, 0, 0) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; attribute float aSoilG; attribute float aSoilD; attribute float aSnow; attribute float aGrass; varying float vGrass; varying float vSoilG; varying float vSoilD; varying float vSnow;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vSoilG = aSoilG; vSoilD = aSoilD; vSnow = aSnow; vGrass = aGrass;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vWP; uniform float uT; uniform float uNight; varying float vSoilG; varying float vSoilD; varying float vSnow; uniform vec3 uDirtA; uniform vec3 uDirtB; uniform float uWind; uniform vec3 uGrassCam; uniform float uGrassR; varying float vGrass; float noLine = 0.0;
@@ -445,9 +447,9 @@ let waterMatRef = null; // exposé au cycle jour/nuit : l'eau reflète le ciel e
         return mix(mix(th(i), th(i + vec2(1.0, 0.0)), f.x), mix(th(i + vec2(0.0, 1.0)), th(i + vec2(1.0, 1.0)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
-          vec2 ab = uCaveB.xz - uCaveA.xz; float ct = clamp(dot(vWP.xz - uCaveA.xz, ab) / dot(ab, ab), 0.0, 1.0);
-          vec4 cq = mix(uCaveA, uCaveB, ct);
-          if (distance(vWP.xz, cq.xz) < cq.w && vWP.y > cq.y + 0.08 && vWP.y < cq.y + 3.4) discard;
+          float cdx = abs(vWP.x - uCaveA.x);
+          float wtop = uCaveA.y + (uCaveB.x - uCaveA.y) * smoothstep(uCaveA.w, uCaveA.w - 2.5, cdx) - 1.2;
+          if (cdx < uCaveA.w - 0.6 && vWP.z > uCaveA.z - 1.4 && vWP.z < uCaveA.z + 3.0 && vWP.y > uCaveA.y + 0.08 && vWP.y < wtop) discard;
         }
         // HERBE : même teinte que les brins (grassTone). Sous les brins le sol est à l'ombre ; au loin,
         // là où ils s'arrêtent, il prend leur couleur, leurs touffes douces et les rafales qui passent.
@@ -8397,13 +8399,17 @@ for (const b of riverFX.solids) propBox(...b); // rochers du bassin de la cascad
 const fallsCave = { colliders: 0, loot: null, stalag: 0 };
 {
   const Y0 = CAVE.floor, Rm = CAVE.room, rr = (a, b) => a + (b - a) * R();
+  const MOUTH = CAVE_MOUTH;
   const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   // cache 2D (pas de 0,25 m) de l'empreinte et du dessus du plateau
   const G = 0.25, gx0 = CAVE.bx0, gz0 = CAVE.bz0, GW = Math.ceil((CAVE.bx1 - gx0) / G) + 2, GH = Math.ceil((CAVE.bz1 - gz0) / G) + 2;
-  const cSD = new Float32Array(GW * GH), cFl = new Float32Array(GW * GH), cCe = new Float32Array(GW * GH), cTop = new Float32Array(GW * GH), cPr = new Float32Array(GW * GH);
+  const cSD = new Float32Array(GW * GH), cFl = new Float32Array(GW * GH), cCe = new Float32Array(GW * GH), cTop = new Float32Array(GW * GH), cPr = new Float32Array(GW * GH), cTopR = new Float32Array(GW * GH);
   for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
     const x = gx0 + i * G, z = gz0 + j * G, c = caveAt(x, z), k = i + j * GW;
     cSD[k] = c ? c.sd : 99; cFl[k] = c ? c.floor : Y0; cCe[k] = c ? c.ceil : Y0; cPr[k] = c ? c.prog : 0; cTop[k] = terrainHNoCave(x, z);
+    // façade de l'entrée : vraie paroi rocheuse (le maillage du terrain, trop grossier, y est percé)
+    const ax = Math.abs(x - MOUTH.x), wt = ss(MOUTH.hw, MOUTH.hw - 2.5, ax) * ss(MOUTH.z - 5.5, MOUTH.z - 3.5, z) * ss(MOUTH.z + 1.2, MOUTH.z + 0.2, z);
+    cTopR[k] = Math.max(cTop[k], cTop[k] + (MOUTH.top + (vnoise(x * 0.5, z * 0.5 + 4) - 0.5) * 2.2 - cTop[k]) * wt);
   }
   const look = (A, x, z) => {
     const fi = clamp((x - gx0) / G, 0, GW - 1.001), fj = clamp((z - gz0) / G, 0, GH - 1.001), i = fi | 0, j = fj | 0, u = fi - i, v = fj - j, k = i + j * GW;
@@ -8429,18 +8435,20 @@ const fallsCave = { colliders: 0, loot: null, stalag: 0 };
   // ---- roche visible : surface du champ « roche du plateau MOINS l'air de la galerie »
   const air = (x, y, z) => { const fl = look(cFl, x, z), ce = look(cCe, x, z); return Math.max(look(cSD, x, z), fl - y, y - ce); };
   const field = (x, y, z) => {
-    let f = Math.min(look(cTop, x, z) + 0.1 - y, -air(x, y, z));
+    // > 0 = roche : sous le dessus du plateau, hors de la galerie, derrière la façade de l'entrée
+    const face = MOUTH.z + (rockNoise(x * 0.9, y * 0.9, 3.1) * 0.9) - z;
+    let f = Math.min(look(cTopR, x, z) + 0.1 - y, air(x, y, z), Math.abs(x - MOUTH.x) < MOUTH.hw + 1 ? face : 99);
     if (f > -1.8 && f < 1.8) {
       const fl = look(cFl, x, z), n = rockNoise(x * 1.1, y * 1.1, z * 1.1);
-      f += ss(fl + 0.25, fl + 1.1, y) * (n * 0.55 - 0.1);                       // parois froissées, sol lisse
-      f += ss(fl + 2.2, fl + 4, y) * Math.max(0, vnoise(x * 2.3 + 7, z * 2.3 - 3) - 0.62) * 2.4; // pendeloques de voûte
+      f -= ss(fl + 0.25, fl + 1.1, y) * (n * 0.55 - 0.1);                       // parois froissées, sol lisse
+      f += ss(fl + 2.2, fl + 4, y) * Math.max(0, vnoise(x * 2.3 + 7, z * 2.3 - 3) - 0.62) * 1.6; // pendeloques de voûte
     }
     return f;
   };
   const lin = (v) => Math.pow(Math.max(0, v), 2.2);
   const geo = surfaceNets({
-    x0: CAVE.bx0, y0: Y0 - 1.5, z0: CAVE.bz0, x1: CAVE.bx1, y1: Y0 + Rm.h + 4, z1: CAVE.bz1, h: 0.4, field,
-    keep: (x, y, z) => look(cSD, x, z) < 2.6 && y < look(cTop, x, z) - 0.3,
+    x0: CAVE.bx0, y0: Y0 - 1.5, z0: CAVE.bz0, x1: CAVE.bx1, y1: Math.max(Y0 + Rm.h + 4, MOUTH.top + 2.5), z1: CAVE.bz1, h: 0.4, field,
+    keep: (x, y, z) => { const fz = Math.abs(x - MOUTH.x) < MOUTH.hw && z > MOUTH.z - 5.5; return (look(cSD, x, z) < 2.6 || fz) && y < look(fz ? cTopR : cTop, x, z) - (fz ? -0.2 : 0.3); },
     color: (x, y, z, nx, ny, nz, o) => {
       const fl = look(cFl, x, z), pr = look(cPr, x, z), n = rockNoise(x * 0.7 + 11, y * 0.7, z * 0.7);
       const band = Math.sin(y * 2.3 + n * 2.6) * 0.5 + 0.5, fine = Math.sin(y * 7.1 + n * 4) * 0.5 + 0.5;
@@ -8471,6 +8479,11 @@ const fallsCave = { colliders: 0, loot: null, stalag: 0 };
   for (let k = 0, tries = 0; k < 18 && tries < 700; tries++) { // stalagmites, surtout près des parois
     const x = rr(CAVE.bx0, CAVE.bx1), z = rr(CAVE.bz0, FALLS.z - 6), c = caveAt(x, z);
     if (!c || c.sd > -0.4 || c.sd < -2.8 || c.prog < 0.5 || !free(x, z)) continue;
+    // le passage reste libre : dans le boyau, seulement au pied des parois ; dans la salle, hors de l'allée centrale
+    const inRoom = ((x - Rm.x) / Rm.rx) ** 2 + ((z - Rm.z) / Rm.rz) ** 2 < 0.8;
+    if (!inRoom && c.sd < -0.7) continue;
+    { const P5 = CAVE.path[CAVE.path.length - 1], ex = Rm.x - P5.x, ez = Rm.z - P5.z, t = clamp(((x - P5.x) * ex + (z - P5.z) * ez) / (ex * ex + ez * ez), 0, 1);
+      if (Math.hypot(x - P5.x - ex * t, z - P5.z - ez * t) < 1.4) continue; }
     const H = rr(0.5, 1.9), r0 = 0.16 + H * 0.16, y = c.floor - 0.05;
     const g = new THREE.CylinderGeometry(0.04, r0, H, 7, 3); const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const t = (p.getY(i) + H / 2) / H, bul = 1 + 0.18 * Math.sin(t * 9 + k); p.setX(i, p.getX(i) * bul); p.setZ(i, p.getZ(i) * bul); }
@@ -11688,7 +11701,7 @@ window.render_game_to_text = () => JSON.stringify({
   build: { piece: buildPiece, rotation: buildRot, editing: !!editing }, marker: { on: marker.on, pos: marker.pos.toArray() }, shoulder: shoulderSide, inventoryOpen: touchBagOpen,
   alive: chars.filter((c) => c.alive && !c.hench).length, storm: { phase: storm.phase, r: Math.round(storm.r), stage: storm.stage }, builds: builds.size,
 });
-window.__game = { relief: { RIVER, FALLS, CAVE, caveAt, riverNear: (x, z, pad) => { const r = riverNear(x, z, pad); return r && { ...r }; }, riverSurfAt, get circuit() { return circuit; }, circuitProgress, fallsCave }, rocks, clouds, get play() { return play; }, fx, flora, grass, doors, structs, rebuildHouse, towers, outline,
+window.__game = { relief: { RIVER, FALLS, CAVE, caveAt, terrainMeshH, riverNear: (x, z, pad) => { const r = riverNear(x, z, pad); return r && { ...r }; }, riverSurfAt, get circuit() { return circuit; }, circuitProgress, fallsCave }, rocks, clouds, get play() { return play; }, fx, flora, grass, doors, structs, rebuildHouse, towers, outline,
   ambient: { get birds() { return birds; }, get bflies() { return bflies; }, get fishes() { return fishes; }, get fireflies() { return ffPts; }, get ripples() { return ripples; }, get nightF() { return nightF; }, splashFX, ripple, spawnFish, updateDayNight }, vehicles, enterVehicle, exitVehicle, startEdit, confirmEdit, applyEdit, builds, mates, setMarker, pads, vents, get editing() { return editing; }, botBox, leaderboard, get tod() { return tod; }, set tod(v) { tod = v; }, drops, spawnSupplyDrop, weak, stats, get xp() { return matchXP; }, chests, ammoBoxes, get gameT() { return gameT; }, get busActive() { return bus.active; }, get bus() { return bus; }, waveAt, get footprints() { return footPrints.filter((f) => f.life > 0).length; }, get snowfall() { return snowF.k; },  damage: (...a) => damageChar(...a), damageStruct, resetEdit, debris, explodeAt, houseZones, buildBlocked, buildBaseY, get debrisAwake() { return debAwake; }, colsRaw: (x, z, r) => queryCols(x, z, r, []).filter((c) => c.alive !== false), exitVehicle, colsAt: (x, z, r) => { const o = []; queryCols(x, z, r, o); return o.filter((c) => c.alive !== false).map((c) => ({ kind: c.kind, type: c.type, minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, minY: c.minY, maxY: c.maxY, passable: !!c.passable })); }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, targets: rayTargets.length }), stepOnly: (dt) => step(dt), castRay, terrainH: terrainH, camera, THREE, POIS, loot, bots, spawnLoot, randWeaponItem, pickupItem, interact, selectSlot, fire, terrainH, get player() { return player; }, chars, keys, mouse, setCam: (y, p) => { camYaw = y; camPitch = p; }, startGame, jumpFromBus: () => jumpFromBus(player), setBuildMode, placeBuild, computeTarget, storm, vaults, booths, SPY_STAFF, openVault, openChest, setDisguise: (on, outfit) => setDisguise(player, on, false, outfit), SHADOW_OUTFITS, get bosses() { return chars.filter((c) => c.boss); }, get henchmen() { return chars.filter((c) => c.hench); }, doors, toggleDoor, win: () => startVictory(), get matchOver() { return matchOver; }, get grottoSkullBounds() { return grottoSkullBounds; }, get terrainMesh() { return terrainMeshRef; }, get grottoRockMesh() { return grottoRockMesh; }, inGrotto, get scene() { return scene; },
   PHASES, stormDamageFor, get playerTotal() { return PLAYER_TOTAL; }, propCols, binds: BIND, settings: SET, get busEnded() { return bus.ended; }, matGain, matFlights: () => matFlights.length, pickTrailPool, goDown, reviveChar, canGoDown, ping, pingAhead, get marker() { return marker; },
   // capture libre (QA visuelle) : rendu depuis un point de vue arbitraire
