@@ -194,7 +194,7 @@ export function scatterPlants(flora, dirtW, { lowq, highq }) {
   const col = new THREE.Color();
   // pose n plantes là où ok(contexte) l'accepte ; grp = taille d'un petit groupe autour du point
   function scatter(ids, n, ok, size, opt = {}) {
-    n = Math.round(n * q); let done = 0, guard = 0;
+    n = Math.round(n * q * 1.5); let done = 0, guard = 0; // ×1,5 : île agrandie (surface ×1,56)
     while (done < n && guard++ < n * 30) {
       const a = gr() * 6.283, r = Math.sqrt(gr()) * ISLAND_R * 0.96, x0 = Math.cos(a) * r * OVAL_X, z0 = Math.sin(a) * r * OVAL_Z, g = opt.grp ? 1 + ((gr() * opt.grp) | 0) : 1;
       for (let i = 0; i < g && done < n; i++) {

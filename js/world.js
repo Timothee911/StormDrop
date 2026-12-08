@@ -1,8 +1,14 @@
 // Terrain, noise and map data (deterministic)
 // Une île ~2,3x plus large que la version initiale pour retrouver l'échelle
 // d'une grande carte battle royale, sans changer l'échelle des bâtiments.
-export const ISLAND_R = 400;
-export const WORLD_R = 480;
+// v22 : île agrandie de 25 % (MAP_K) — les POI s'écartent du centre, la toundra
+// commence loin de l'Agence. La Grotte reste à sa place (bâtie en coordonnées
+// absolues) et s'ouvre sur la mer par une baie profonde.
+export const MAP_K = 1.25;
+const S = (v) => v * MAP_K;
+export const ISLAND_R = 500;
+// 615 : le maillage terrain (2*615+120 = 1350 m, 400 cases) garde des cases de 3,375 m
+export const WORLD_R = 615;
 export const CELL = 4;
 // Île ovale : étirée de 10 % d'ouest en est et aplatie de 10 % du nord au sud (rapport ~1,22).
 // Les POI restent aux mêmes coordonnées : Le Requin reste un îlot ; le Yacht et
@@ -46,6 +52,7 @@ export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) /
 const TAU = Math.PI * 2;
 const angD = (a, b) => { const d = (((a - b + Math.PI) % TAU) + TAU) % TAU - Math.PI; return d; };
 const ANG_GROTTO = Math.atan2(165 / OVAL_Z, 300 / OVAL_X);
+const ANG_COVE = Math.atan2(165 / OVAL_Z, 303 / OVAL_X); // sortie du canyon de la Grotte
 const BAYS = [
   { a: Math.atan2(-232 / OVAL_Z, 262 / OVAL_X), w: 0.11, k: 0.085 }, // baie du désert (nord-est)
   { a: Math.atan2(228 / OVAL_Z, -186 / OVAL_X), w: 0.1, k: 0.075 },  // anse de la Ferme (sud-ouest)
@@ -57,11 +64,14 @@ export function coastR(x, z) {
   const calm = smooth(0.18, 0.42, Math.abs(angD(ang, ANG_GROTTO)));
   k += ((vnoise(c * 5.5 + 11, s * 5.5 - 3) - 0.5) * 0.13 + (vnoise(c * 14 + 2, s * 14 + 7) - 0.5) * 0.05) * calm;
   for (const b of BAYS) { const d = angD(ang, b.a) / b.w; k -= b.k * Math.exp(-d * d); }
+  // baie de la Grotte : la côte garde son ancien rayon devant le canyon (qui débouche sur la mer)
+  const dc = angD(ang, ANG_COVE) / 0.15;
+  k *= 1 - (1 - 1 / MAP_K) * Math.exp(-dc * dc);
   return ISLAND_R * k;
 }
 // Falaises : sur certains secteurs de côte, la terre se relève puis plonge net
 // dans la mer (0 = plage douce, 1 = falaise). Jamais devant les plages et ports.
-const BEACHY = [[-265, 164], [-256, 41], [219, 87], [-292, -246], [300, 165], [-340, -72]];
+const BEACHY = [[S(-265), S(164)], [S(-256), S(41)], [372, 18], [S(-292), S(-246)], [300, 165], [S(-340), S(-72)], [S(-300), S(156)]];
 export function cliffAt(x, z) {
   const ang = Math.atan2(z / OVAL_Z, x / OVAL_X);
   let c = smooth(0.5, 0.64, vnoise(Math.cos(ang) * 3.1 + 21, Math.sin(ang) * 3.1 - 8));
@@ -72,11 +82,11 @@ export function cliffAt(x, z) {
 export const ISLETS = [
   { x: 128, z: -338, r: 19, h: 8 }, { x: 398, z: 34, r: 15, h: 6 }, { x: -122, z: 334, r: 17, h: 7 },
   { x: -392, z: -128, r: 13, h: 5 }, { x: 262, z: 300, r: 12, h: 9 }, { x: -24, z: -352, r: 11, h: 6 },
-];
+].map((i) => ({ x: S(i.x), z: S(i.z), r: i.r * 1.15, h: i.h }));
 // MASSIF DU NORD : un haut plateau (~26 m) coiffé de trois sommets enneigés, d'où
 // part la rivière ; son rebord sud est creusé d'un cirque où tombe la cascade.
-export const MASSIF = { x: -70, z: -215, rx: 80, rz: 52, top: 26,
-  peaks: [{ x: -100, z: -228, a: 32, r: 40 }, { x: -40, z: -242, a: 25, r: 33 }, { x: -72, z: -256, a: 18, r: 26 }] };
+export const MASSIF = { x: S(-70), z: S(-215), rx: 80 * 1.15, rz: 52 * 1.15, top: 26,
+  peaks: [{ x: S(-100), z: S(-228), a: 34, r: 46 }, { x: S(-40), z: S(-242), a: 27, r: 38 }, { x: S(-72), z: S(-256), a: 20, r: 30 }] };
 function massifH(x, z) {
   const q = Math.hypot((x - MASSIF.x) / MASSIF.rx, (z - MASSIF.z) / MASSIF.rz);
   if (q > 2.2) return -99;
@@ -121,19 +131,21 @@ export const POIS = [
   { name: 'La Grotte', key: 'grotto', spy: true, x: 200, z: 165, r: 46, style: 'grotto' },
   { name: 'La Plateforme', key: 'rig', spy: true, x: -356, z: 192, r: 30, style: 'rig' },
   { name: 'Bois-Joli', x: -164, z: -132, r: 34, style: 'wood' },
-  { name: 'Port-Rouillé', x: 219, z: 87, r: 37, style: 'brick' },
+  { name: 'Port-Rouillé', fixed: true, x: 372, z: 18, r: 37, style: 'brick' },
   { name: 'Ferme Fumante', x: -96, z: 187, r: 32, style: 'wood' },
   { name: 'Colline Cobalt', x: 78, z: -210, r: 32, style: 'adobe' },
   { name: 'Oasis Sèche', x: 237, z: -132, r: 30, style: 'adobe' },
   { name: 'Plage Coquillage', x: -265, z: 164, r: 29, style: 'beach' },
   { name: 'Docks Dorés', x: -256, z: 41, r: 32, style: 'brick' },
-  { name: 'Village Vent', x: 119, z: 101, r: 34, style: 'wood' },
+  { name: 'Village Vent', fixed: true, x: 118, z: 72, r: 34, style: 'wood' },
   { name: 'Mont Grêle', x: 160, z: 247, r: 28, style: 'chalet' },
   { name: 'Chalets Givrés', x: 41, z: 256, r: 28, style: 'chalet' },
   // lieux-dits sans village : circuit automobile du désert, cascade du massif
-  { name: 'Circuit des Dunes', key: 'circuit', landmark: true, x: 145, z: -100, r: 54, style: 'circuit' },
+  { name: 'Circuit des Dunes', key: 'circuit', landmark: true, fixed: true, x: 150, z: -125, r: 86, style: 'circuit' },
   { name: 'Chutes Cachées', key: 'falls', landmark: true, noFlat: true, x: -75, z: -160, r: 18, style: 'falls' },
 ];
+// carte agrandie : tous les lieux s'écartent du centre (sauf l'Agence et La Grotte, fixes)
+for (const p of POIS) if (p.key !== 'agency' && p.key !== 'grotto' && !p.fixed) { p.x = S(p.x); p.z = S(p.z); }
 for (const p of POIS) p.h = Math.max(2.5, rawH(p.x, p.z));
 // Villages : plateau calé sur la grille de construction (multiples de 4 m) pour que
 // les sols, plafonds et toits des maisons tombent pile sur les étages des constructions.
@@ -150,7 +162,7 @@ POIS.find((p) => p.key === 'agency').h = 9;
 
 // CASCADE : la rivière du plateau tombe de DROP m dans un cirque creusé au rebord sud
 // du massif. Le mur du cirque est abrupt côté cascade, en pente douce côté aval.
-export const FALLS = { x: -75, z: -166, dx: 0, dz: 1, rc: 14, drop: 12 };
+export const FALLS = { x: S(-75), z: S(-166), dx: 0, dz: 1, rc: 14, drop: 12 };
 FALLS.px = FALLS.x + FALLS.dx * FALLS.rc; FALLS.pz = FALLS.z + FALLS.dz * FALLS.rc;
 // terrain AVANT le lit de la rivière et la grotte de la cascade
 function terrainH0(x, z) {
@@ -176,8 +188,9 @@ function terrainH0(x, z) {
     const d = Math.hypot(x - GROTTO.cavernX, z - GROTTO.cavernZ);
     const R = 62, PEAK = 44;
     if (d < R) {
-      const t = 1 - smooth(0, R, d);
-      h = Math.max(h, GROTTO.bowlH + (PEAK - GROTTO.bowlH) * Math.pow(t, 1.3));
+      const t = 1 - smooth(0, R, d), cone = GROTTO.bowlH + (PEAK - GROTTO.bowlH) * Math.pow(t, 1.3);
+      // pied du cône fondu dans le terrain voisin (plus de marche circulaire)
+      if (cone > h) h += (cone - h) * smooth(R, R - 16, d);
     }
   }
   // La Grotte : le terrain s'abaisse légèrement sous l'empreinte de la caverne
@@ -240,7 +253,7 @@ export function terrainHNoCave(x, z) {
   return RIVER.ready ? riverCarve(x, z, h) : h;
 }
 export function terrainH(x, z) {
-  for (const r of CAVE.rects) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return CAVE.floor;
+  if (CAVE.ready && x > CAVE.bx0 && x < CAVE.bx1 && z > CAVE.bz0 && z < CAVE.bz1) { const c = caveAt(x, z); if (c && c.sd < 0) return c.floor; }
   return terrainHNoCave(x, z);
 }
 
@@ -324,9 +337,10 @@ export function grottoCamFloor(x, z) {
 // Biomes: snow (south-east hills), desert (north-east), forest (west), plains, beach (coast)
 export function biomeW(x, z) {
   const n = (vnoise(x * 0.02 + 50, z * 0.02 + 9) - 0.5) * 30;
-  const snow = smooth(40, 75, z + n) * smooth(-25, 5, x + n);
-  const desert = smooth(-40, -70, z + n) * smooth(-5, 25, x - n);
-  const forest = smooth(-30, -60, x + n) * (1 - snow) * (1 - desert);
+  // toundra au sud, loin de l'Agence (bord de l'Agence z 62, neige à partir de z ~150)
+  const snow = smooth(150, 195, z + n) * smooth(-40, -5, x + n);
+  const desert = smooth(-55, -92, z + n) * smooth(-5, 30, x - n);
+  const forest = smooth(-40, -78, x + n) * (1 - snow) * (1 - desert);
   return { snow, desert, forest };
 }
 export function biomeAt(x, z) {
@@ -346,10 +360,10 @@ export const BIOME_NAMES = { snow: 'Toundra', desert: 'Désert', forest: 'Forêt
 // on patauge au bord).
 // =====================================================================
 // [x, z, demi-largeur, profondeur]
-const RIVER_UP = [[-58, -238, 9, 2.0], [-62, -224, 4.5, 1.4], [-73, -207, 3.5, 1.3], [-87, -191, 3.5, 1.3], [-88, -178, 3.5, 1.3], [-81, -169.5, 3.5, 1.2], [FALLS.x, FALLS.z, 3.4, 1.0]];
-const RIVER_DN = [[FALLS.px, FALLS.pz, 10.5, 3.6], [-77, -134, 5, 2.2], [-87, -118, 5, 2.3], [-104, -103, 5, 2.3], [-127, -86, 5.5, 2.3], [-158, -69, 5.5, 2.3], [-198, -59, 6, 2.4], [-242, -64, 6, 2.4], [-288, -70, 6.5, 2.4], [-330, -73, 7, 2.5], [-372, -76, 8, 3]];
+const RIVER_UP = [[-58, -238, 9, 2.0], [-62, -224, 4.5, 1.4], [-73, -207, 3.5, 1.3], [-87, -191, 3.5, 1.3], [-88, -178, 4.2, 1.3], [-81, -169.5, 5.2, 1.2]].map(([x, z, w, d]) => [S(x), S(z), w, d]).concat([[FALLS.x, FALLS.z, 5.6, 1.0]]);
+const RIVER_DN = [[FALLS.px, FALLS.pz, 10.5, 3.6]].concat([[-77, -134, 5, 2.2], [-87, -118, 5, 2.3], [-104, -103, 5, 2.3], [-127, -86, 5.5, 2.3], [-158, -69, 5.5, 2.3], [-198, -59, 6, 2.4], [-242, -64, 6, 2.4], [-288, -70, 6.5, 2.4], [-330, -73, 7, 2.5], [-372, -76, 8, 3]].map(([x, z, w, d]) => [S(x), S(z), w, d]));
 export const RIVER = { ready: false, x: [], z: [], tx: [], tz: [], w: [], dep: [], surf: [], s: [], fall: 0, grid: new Map(), G: 12, BANK: 28 };
-export const CAVE = { floor: 0, rects: [] };
+export const CAVE = { floor: 0, ready: false, path: [], room: null };
 function crSample(P, out, step) { // Catmull-Rom échantillonné tous les `step` m
   for (let i = 0; i < P.length - 1; i++) {
     const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
@@ -393,12 +407,45 @@ function crSample(P, out, step) { // Catmull-Rom échantillonné tous les `step`
     }
   }
   R.ready = true;
-  // GROTTE DE LA CASCADE : couloir derrière le rideau d'eau puis petite salle sous le plateau
+  // GROTTE DE LA CASCADE : galerie naturelle sous le plateau. Un boyau sinueux part du
+  // rebord, derrière le rideau d'eau, se resserre, tourne, puis s'ouvre sur une salle en
+  // dôme. Empreinte = union lissée d'un tube à largeur variable (bords bruités) et d'une
+  // salle elliptique ; le sol monte doucement vers la salle ; voûte en arc.
+  const fx = FALLS.x, fz = FALLS.z; // falaise en z = fz, la montagne s'étend vers -z
   CAVE.floor = FALLS.floor;
-  CAVE.rects = [{ x0: -78.5, x1: -68, z0: -170.5, z1: -163.5 }, { x0: -74, x1: -61.5, z0: -181.5, z1: -169 }];
-  // volumes d'air : couloir derrière le rideau (ouvert sur le cirque) et salle voûtée
-  CAVE.air = [{ x0: -77, x1: -69, z0: -170.5, z1: -161.5, h: 3.3 }, { x0: -73, x1: -62.5, z0: -180.5, z1: -169.5, h: 3.9 }];
-  CAVE.ceil = CAVE.floor + 3.8;
+  // [décalage latéral (x), profondeur dans la falaise (vers -z), demi-largeur, hauteur sous voûte]
+  CAVE.path = [[-1.2, -1.0, 2.2, 3.3], [-2.4, 2.2, 2.0, 3.1], [-3.6, 5.6, 1.6, 2.7], [-2.6, 9.0, 1.5, 2.6], [0.0, 12.0, 1.8, 2.9], [2.4, 14.6, 2.3, 3.4]]
+    .map(([u, d, w, h]) => ({ x: fx + u, z: fz - d, w, h }));
+  CAVE.room = { x: fx + 3.8, z: fz - 20.5, rx: 7.4, rz: 6.2, h: 6.4 };
+  CAVE.bx0 = fx - 9; CAVE.bx1 = fx + 13.5; CAVE.bz0 = CAVE.room.z - CAVE.room.rz - 3.5; CAVE.bz1 = fz + 4;
+  CAVE.ready = true;
+}
+// grotte de la cascade : { sd (distance signée au bord, < 0 dedans), floor, ceil, prog (0 entrée → 1 salle) } ou null hors de la zone
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+export function caveAt(x, z) {
+  const C = CAVE;
+  if (!C.ready || x < C.bx0 || x > C.bx1 || z < C.bz0 || z > C.bz1) return null;
+  const P = C.path, n = P.length;
+  let sdT = 1e9, pg = 0, W = 1, Hh = 3;
+  for (let i = 0; i < n - 1; i++) {
+    const a = P[i], b = P[i + 1], bx = b.x - a.x, bz = b.z - a.z, L2 = bx * bx + bz * bz;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * bx + (z - a.z) * bz) / L2));
+    const w = a.w + (b.w - a.w) * t, d = Math.hypot(a.x + bx * t - x, a.z + bz * t - z) - w * (1 + 0.24 * (vnoise(x * 0.5 + 31, z * 0.5 - 17) - 0.5));
+    if (d < sdT) { sdT = d; pg = (i + t) / (n - 1); W = w; Hh = a.h + (b.h - a.h) * t; }
+  }
+  const R = C.room, q = Math.hypot((x - R.x) / R.rx, (z - R.z) / R.rz);
+  const sdR = (q - 1 - 0.16 * (vnoise(x * 0.32 - 9, z * 0.32 + 4) - 0.5)) * Math.min(R.rx, R.rz);
+  const sd = smin(sdT, sdR, 2.4), room = sdR < sdT;
+  const prog = room ? 1 : pg * 0.85;
+  const floor = C.floor + 1.1 * smooth(0.1, 1, prog) + 0.22 * (vnoise(x * 0.55 + 3, z * 0.55 + 8) - 0.5) * smooth(0.05, 0.3, prog);
+  const wl = room ? Math.min(R.rx, R.rz) : W, hl = room ? R.h : Hh, t = Math.min(1, Math.max(0, -sd / wl));
+  const ceil = floor + 0.9 + (hl - 0.9) * Math.sqrt(1 - (1 - t) * (1 - t)) + 0.45 * (vnoise(x * 0.8 - 5, z * 0.8 + 2) - 0.5);
+  return { sd, floor, ceil, prog };
+}
+// maillage du terrain : le plateau recouvre toute la galerie (la voûte est faite de roche organique) ;
+// l'embouchure, derrière la cascade, est percée dans le shader du terrain
+export function terrainMeshH(x, z) {
+  return terrainHNoCave(x, z); // l'embouchure est percée dans le shader du terrain (voir main.js)
 }
 // point le plus proche de la rivière : { i, t, d, w, surf, dep, tx, tz } ou null
 const _rv = { i: 0, t: 0, d: 0, w: 0, surf: 0, dep: 0, tx: 0, tz: 0, side: 0 };
