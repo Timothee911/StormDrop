@@ -103,10 +103,10 @@ const puppeteer = require(path.resolve(process.cwd(), 'node_modules/puppeteer'))
     check('garde-corps du toit solide', c.z < SZ - 5 && c.z > SZ - 6.8 && Math.abs(c.y - 15.9) < 0.15, c);
     await stage('shark', -12, 0, 12, Math.PI);
     c = await walk('w', 2400);
-    check('plage → ponton sans saut', Math.abs(c.y - 2.95) < 0.15 && c.z > -222, c);
+    check('plage → ponton sans saut', Math.abs(c.y - 2.95) < 0.15 && c.z > SZ + 24, c);
     await page.evaluate(() => window.__game.setCam(0, 0));
     c = await walk('w', 2400);
-    check('ponton → plage sans blocage', c.z < -233 && c.y >= 2.4, c);
+    check('ponton → plage sans blocage', c.z < SZ + 13 && c.y >= 2.4, c);
     for (const [dy, title] of [[4.45, 'premier étage'], [17.65, 'toit']]) {
       await stage('agency', 0, dy, -9, Math.PI);
       c = await walk('w', 900);

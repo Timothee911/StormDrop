@@ -23,7 +23,7 @@ const puppeteer = require('puppeteer');
       g.jumpFromBus(); p.hp = p.shield = 1e6; p.mats.wood = p.mats.stone = p.mats.metal = 999;
       for (let k = 0; k < 3000; k++) {
         const x = Math.round((Math.random() - 0.5) * 500 / 4) * 4, z = Math.round((Math.random() - 0.5) * 500 / 4) * 4, h = g.terrainH(x, z);
-        if (h < 2 || g.inGrotto(x, z)) continue;
+        if (h < 2 || g.inGrotto(x, z) || h - Math.floor(h / 4) * 4 > 2) continue; // le sol posé à y+4 ne doit pas toucher le terrain (sinon il reste ancré)
         let flat = true; for (let i = -2; i <= 4 && flat; i++) for (let j = -2; j <= 4 && flat; j++) if (Math.abs(g.terrainH(x + i * 4, z + j * 4) - h) > 0.8) flat = false;
         if (!flat || g.colsRaw(x + 6, z + 6, 14).length) continue;
         p.mode = 'ground'; p.pos.set(x - 6, h + 0.1, z - 6); p.vel.set(0, 0, 0); p.grounded = true;
