@@ -100,7 +100,7 @@ for (const c of [...DAILY, ...WEEKLY]) S.prog[c.id] = 0;
 
 // ---------------------------------------------------------------------------
 // Sauvegarde du profil (Éclats, niveau, XP, objets, quêtes, stats) : avant, tout était perdu au rechargement.
-// Stocké dans localStorage ; le compte Tim-dev (tim-account.js) l'envoie en ligne et le retrouve sur tous les appareils.
+// Stocké dans localStorage ; le compte Vortex Games (tim-account.js) l'envoie en ligne et le retrouve sur tous les appareils.
 // ---------------------------------------------------------------------------
 const PROFILE_KEY = 'stormdrop-profile';
 function saveProfile() {
